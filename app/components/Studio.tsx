@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Play,
+  Bell,
   Ticket,
   ShieldCheck,
   ArrowRight,
@@ -26,6 +27,8 @@ import {
 import { Auth, Profile, Support } from "./Account";
 import DrawLab from "./Reveal";
 import Admin from "./Admin";
+import Claims from "./Claims";
+import { awardOf } from "@/lib/awards";
 import Policies from "./Policies";
 const menu = [
   ["explore", "Explore", LayoutGrid],
@@ -34,6 +37,8 @@ const menu = [
   ["results", "Results", Trophy],
 ] as const;
 function nextPage() {
+  if (new URLSearchParams(location.search).get("next") === "claims")
+    return "/claims";
   const id = new URLSearchParams(location.search).get("draw");
   return id && /^[0-9a-f-]{36}$/.test(id) ? "/draw/" + id : "/profile";
 }
@@ -49,6 +54,9 @@ function Catalog({
   const [query, setQuery] = useState(""),
     [theme, setTheme] = useState("All"),
     [sort, setSort] = useState("Closing soon");
+  const prizes = state.draws.some(
+    (d) => awardOf(d.rules)?.mode === "prize" && d.state !== "draft",
+  );
   const draws = state.draws
     .filter((d) =>
       page === "entries"
@@ -77,7 +85,8 @@ function Catalog({
         <section className="hero">
           <div>
             <span className="eyebrow">
-              <ShieldCheck size={16} /> Free practice draws
+              <ShieldCheck size={16} />{" "}
+              {prizes ? "Free entry" : "Free practice draws"}
             </span>
             <h1>
               Pick a draw.
@@ -87,7 +96,9 @@ function Catalog({
             <p>
               Keep your receipt and verify the winner yourself.
               <br />
-              This preview has no real prizes.
+              {prizes
+                ? "Only draws labeled Real prize offer an item."
+                : "This preview has no real prizes."}
             </p>
             <div className="tryLinks">
               <Link className="btn lime" href="/try">
@@ -287,7 +298,10 @@ export default function Studio({ page }: { page: string }) {
   };
   const m = state?.user;
   const alert = m?.alerts
-    ? state?.draws.find((d) => d.mine && d.mine === d.winner && !d.acknowledged)
+    ? state?.draws.find(
+        (d) =>
+          d.mine && d.mine === d.winner && !d.acknowledged && !awardOf(d.rules),
+      )
     : null;
   function content() {
     if (recovery)
@@ -316,10 +330,16 @@ export default function Studio({ page }: { page: string }) {
       return (
         <p role="status">{error ? "Unable to load." : "Loading Heydraw…"}</p>
       );
+    if (page === "claims") return <Claims act={act} state={state} />;
     if (page.startsWith("draw/")) {
       const d = state.draws.find((d) => page === "draw/" + d.id);
       return d ? (
-        <Detail d={d} user={state.user} act={act} />
+        <Detail
+          verified={!!state.desk.email}
+          d={d}
+          user={state.user}
+          act={act}
+        />
       ) : (
         <div className="box">
           <h1>Draw unavailable</h1>
@@ -396,6 +416,14 @@ export default function Studio({ page }: { page: string }) {
             {m ? (
               <>
                 {m.role === "admin" && <Link href="/admin">Admin</Link>}
+                <Link
+                  href="/claims"
+                  className="bell"
+                  aria-label="Claims and notifications"
+                >
+                  <Bell size={19} />
+                  {state?.desk.notices.some((n) => !n.seen) && <i />}
+                </Link>
                 <Link className="btn" href="/profile" aria-label="Profile">
                   <UserRound size={17} />
                   <span>{m.nickname}</span>
@@ -450,7 +478,7 @@ export default function Studio({ page }: { page: string }) {
       </main>
       <footer className="bound">
         <div className="row wrap">
-          <strong>Heydraw · Practice only</strong>
+          <strong>Heydraw · Free entry</strong>
           <button
             className="plain"
             onClick={() => {
@@ -464,6 +492,7 @@ export default function Studio({ page }: { page: string }) {
         </div>
         <div className="foot">
           <Link href="/try">Try a draw</Link>
+          <Link href="/claims">Claims</Link>
           {policies.map((p) => (
             <Link prefetch={false} key={p} href={"/" + p}>
               {p}

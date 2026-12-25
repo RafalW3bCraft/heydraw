@@ -14,7 +14,10 @@ import type { Campaign, Proof } from "@/lib/proof";
 import type { Member, TicketMessage, Audit } from "@/lib/model";
 import { Reveal } from "./Reveal";
 import { verify } from "@/lib/proof";
+import { awardOf, label, type Desk } from "@/lib/awards";
+import { AwardDetails } from "./Claims";
 export type State = {
+  desk: Desk;
   user: Member | null;
   draws: Campaign[];
   messages: TicketMessage[];
@@ -118,10 +121,12 @@ export function Card({
       )}
       <div className="pad">
         <div className="row">
-          <small>{d.theme}</small>
+          <small>{label(d.rules)}</small>
           <span className="tag">
             {d.mine && d.mine === d.winner
-              ? "You won"
+              ? awardOf(d.rules)
+                ? "Selected"
+                : "You won"
               : d.mine && d.state === "open"
                 ? "Entered"
                 : d.state}
@@ -199,7 +204,7 @@ function Validate({ d }: { d: Campaign }) {
       let receipt = "";
       if (saved) {
         try {
-          if (saved.size > 8192) throw Error();
+          if (saved.size > 32768) throw Error();
           const copy = JSON.parse(await saved.text());
           if (
             copy.format !== "heydraw-1" ||
@@ -298,6 +303,7 @@ function Validate({ d }: { d: Campaign }) {
   );
 }
 export function Detail({
+  verified,
   d,
   user,
   act,
@@ -305,7 +311,9 @@ export function Detail({
   d: Campaign;
   user: Member | null;
   act: Act;
+  verified: boolean;
 }) {
+  const award = awardOf(d.rules);
   return (
     <div className="split">
       <div>
@@ -326,6 +334,7 @@ export function Detail({
         </div>
         <h1>{d.title}</h1>
         <p>{d.description}</p>
+        {award && <AwardDetails a={award} />}
         <strong>
           {d.count} of {d.capacity} spots taken
         </strong>
@@ -334,7 +343,7 @@ export function Detail({
           Deadline · {when(d.ends)}
           <br />
           Closes at capacity or the deadline. One equal chance per receipt. No
-          purchase or real prize.
+          purchase required. {award?.mode !== "prize" && "No real prize."}
         </p>
         {d.state === "open" && (
           <p className="odds">
@@ -360,17 +369,27 @@ export function Detail({
         {d.mine && d.mine === d.winner && (
           <div className="notice">
             <strong>Your receipt was selected!</strong>
-            <p>This is a practice result. No shipment or payment.</p>
-            {d.acknowledged ? (
-              "Result acknowledged"
+            {award ? (
+              <p>
+                <Link className="btn" href={"/claims#case-" + d.id}>
+                  View claim
+                </Link>
+              </p>
             ) : (
-              <button
-                onClick={() =>
-                  act("acknowledge", { id: d.id }, "Result acknowledged.")
-                }
-              >
-                Acknowledge result
-              </button>
+              <>
+                <p>This is a practice result. No shipment or payment.</p>
+                {d.acknowledged ? (
+                  "Result acknowledged"
+                ) : (
+                  <button
+                    onClick={() =>
+                      act("acknowledge", { id: d.id }, "Result acknowledged.")
+                    }
+                  >
+                    Acknowledge result
+                  </button>
+                )}
+              </>
             )}
           </div>
         )}
@@ -380,13 +399,22 @@ export function Detail({
           user ? (
             user.role === "admin" ? (
               <p>Admins manage draws and cannot enter.</p>
+            ) : award?.mode === "prize" && !verified ? (
+              <Link href="/claims" className="btn">
+                Verify email to enter
+              </Link>
             ) : (
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
                   act(
                     "enter",
-                    { id: d.id, commitment: d.commitment, accepted: true },
+                    {
+                      id: d.id,
+                      commitment: d.commitment,
+                      accepted: true,
+                      eligible: award?.mode === "prize",
+                    },
                     "Entry confirmed. Keep your receipt.",
                   );
                 }}
@@ -395,6 +423,13 @@ export function Detail({
                   <input type="checkbox" required /> I accept the{" "}
                   <Link href="/rules">draw rules</Link> and am at least 18.
                 </label>
+                {award?.mode === "prize" && (
+                  <label className="check">
+                    <input type="checkbox" required /> I meet the published
+                    eligibility requirements and accept the sponsor rules, email
+                    notifications and fulfillment process.
+                  </label>
+                )}
                 <button>Enter free draw</button>
               </form>
             )
@@ -411,7 +446,7 @@ export function Detail({
                 : "Check back here for the result.")}
           </p>
         )}
-        <p className="fine">Rules · {d.rules}</p>
+        <p className="fine">Rules · {award?.version || d.rules}</p>
       </article>
     </div>
   );

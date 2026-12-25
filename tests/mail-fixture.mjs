@@ -1,0 +1,15 @@
+// Only preloaded in the local test server. No provider requests leave this process.
+import { appendFileSync, existsSync } from "node:fs";
+const original = globalThis.fetch;
+globalThis.fetch = async (input, opts) => {
+  const url = typeof input === "string" ? input : input.url || input.href;
+  if (new URL(url).hostname !== "api.resend.com") return original(input, opts);
+  const payload = JSON.parse(opts.body);
+  appendFileSync(
+    process.env.LOCAL_INBOX,
+    JSON.stringify({ key: opts.headers["Idempotency-Key"], ...payload }) + "\n",
+  );
+  if (existsSync(process.env.LOCAL_INBOX + ".offline"))
+    return new Response(null, { status: 503 });
+  return Response.json({ id: "test-only" });
+};

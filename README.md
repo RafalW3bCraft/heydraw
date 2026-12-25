@@ -2,7 +2,7 @@
 
 Free practice draws with account-bound receipts and a browser-verifiable result. [Live practice site](https://heydraw.onrender.com) · Target domain [heydraw.cv](https://heydraw.cv). Contact **info@heydraw.cv**.
 
-**Preview only.** Product drawings are illustrations. There are no physical prizes, paid entries, purchase requirements or cash awards. The catalog starts with zero entrants. Accounts use pseudonyms and recovery codes. One account does not prove a person's identity.
+**Hosted preview only.** Product drawings are illustrations. There are no physical prizes, paid entries, purchase requirements or cash awards. The catalog starts with zero entrants. Accounts use pseudonyms and recovery codes. One account does not prove a person's identity.
 
 [Try the interactive guide](https://heydraw.onrender.com/try) · [Permissions, draw design and project comparisons](docs/DRAW_REVIEW.md)
 
@@ -22,7 +22,7 @@ Visit http://localhost:3000. Development uses a new local SQLite file at `data/h
 npm run verify
 ```
 
-Set `CHROMIUM_PATH` instead if you have a system Chromium. Tests launch a production server on loopback ports 3111 and 3112 and create temporary users and campaigns. The default test database is disposable SQLite. For a second pass set `HEYDRAW_TEST_PG` to a fresh disposable Postgres database on 127.0.0.1. Never run fixtures on a shared database.
+Set `CHROMIUM_PATH` instead if you have a system Chromium. Tests launch a production server on loopback ports 3111, 3112 and 3131 and create temporary users and campaigns. The default test database is disposable SQLite. For a second pass set `HEYDRAW_TEST_PG` to a fresh disposable Postgres database on 127.0.0.1. Never run fixtures on a shared database.
 
 ## Deployment
 
@@ -39,6 +39,12 @@ Use a Render Node web service in Singapore with build command `npm ci --include=
 | HEYDRAW_DB | Explicit local SQLite file for tests or single-host local operation only. |
 
 Register your own operator account, retain its recovery code privately, then open `/setup` on the same host with the current password and private setup key. Enrollment is transactional and can run once per database. Remove the key from Render after activation. Do not put it in a URL or share it. Administrators cannot join draws. Use a separate regular account for participant testing.
+
+## Claims and fulfillment
+
+[Open the claims guide](https://heydraw.onrender.com/claims) · [Operator runbook](docs/FULFILLMENT.md)
+
+The operator can run a full no-prize rehearsal including private claims, review, reminders, dispatch and disputes. Real sponsor campaigns require separately approved configuration, working email and a recent scheduler heartbeat. All prize-mode tests use isolated data and a local mail fixture.
 
 ## Operations
 

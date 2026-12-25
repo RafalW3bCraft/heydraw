@@ -1,5 +1,7 @@
 import Link from "next/link";
 import { when, form, type State, type AdminData, type Act } from "./common";
+import { CampaignFields } from "./Claims";
+import { awardOf, label } from "@/lib/awards";
 import { themes } from "@/lib/model";
 export default function Admin({
   state,
@@ -14,6 +16,17 @@ export default function Admin({
     <>
       <span className="eyebrow">Operator workspace</span>
       <h1>Administration</h1>
+      <p>
+        <Link className="btn" href="/claims">
+          Open fulfillment ·{" "}
+          {
+            state.desk.claims.filter((c) =>
+              ["submitted", "approved", "disputed"].includes(c.phase),
+            ).length
+          }{" "}
+          to review
+        </Link>
+      </p>
       <div className="row stats">
         {Object.entries(admin.stats).map(([k, v]) => (
           <div className="box" key={k}>
@@ -25,7 +38,7 @@ export default function Admin({
       <div className="split">
         <div>
           <section className="box">
-            <h2>New practice draw</h2>
+            <h2>New draw</h2>
             <p>
               Review the details before publishing. Terms are locked when you
               create a draft.
@@ -39,6 +52,7 @@ export default function Admin({
                     "create",
                     {
                       ...b,
+                      approved: b.approved === "on",
                       capacity: Number(b.capacity),
                       ends: Math.floor(
                         new Date(String(b.ends)).getTime() / 1000,
@@ -50,6 +64,7 @@ export default function Admin({
                   f.reset();
               }}
             >
+              <CampaignFields enabled={state.desk.enabled} />
               <label>
                 Draw title
                 <input name="title" required minLength={3} maxLength={64} />
@@ -85,7 +100,7 @@ export default function Admin({
                 Deadline in local time
                 <input name="ends" type="datetime-local" required />
               </label>
-              <small>From two minutes to 90 days ahead. No real prizes.</small>
+              <small>From two minutes to 90 days ahead.</small>
               <button>Create draft</button>
             </form>
           </section>
@@ -133,26 +148,42 @@ export default function Admin({
                 <span className="tag">{d.state}</span>
               </div>
               <p>
-                {d.count} / {d.capacity} · {when(d.ends)}
+                {label(d.rules)} · {d.count} / {d.capacity} · {when(d.ends)}
               </p>
-              {d.state === "closed" && (
-                <p className="fine">
-                  {d.acknowledged
-                    ? "Result acknowledged"
-                    : "Awaiting winner acknowledgement"}
+              {d.state === "closed" && awardOf(d.rules) ? (
+                <p>
+                  <Link href={"/claims#case-" + d.id}>View fulfillment</Link>
                 </p>
+              ) : (
+                d.state === "closed" && (
+                  <p className="fine">
+                    {d.acknowledged
+                      ? "Result acknowledged"
+                      : "Awaiting winner acknowledgement"}
+                  </p>
+                )
               )}
               {d.state === "cancelled" && <p className="fine">{d.reason}</p>}
               {!d.closed && (
                 <>
                   <button
-                    onClick={() =>
+                    onClick={() => {
+                      const real =
+                        awardOf(d.rules)?.mode === "prize" &&
+                        d.state !== "open";
+                      if (
+                        real &&
+                        !window.confirm(
+                          "Publish this real prize? Confirm you reviewed the locked terms and have reserved the item.",
+                        )
+                      )
+                        return;
                       act(
                         d.state === "open" ? "pause" : "publish",
-                        { id: d.id },
+                        { id: d.id, confirmed: real },
                         "Campaign updated.",
-                      )
-                    }
+                      );
+                    }}
                   >
                     {d.state === "open"
                       ? "Pause"

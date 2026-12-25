@@ -555,6 +555,7 @@ test("public, member and operator routes fit small phones, tablets and desktop",
   for (const path of [
     "",
     "try",
+    "claims",
     "rules",
     "terms",
     "privacy",
@@ -585,6 +586,7 @@ test("public, member and operator routes fit small phones, tablets and desktop",
   await visit("profile");
   await visit("setup");
   assert.ok(await p.getByText("Setup unavailable").isVisible());
+  await visit("claims");
   await visit("entries", "h2");
   await visit("saved", "h2");
   await visit("contact", "textarea");
@@ -597,6 +599,7 @@ test("public, member and operator routes fit small phones, tablets and desktop",
   await login(operator);
   await visit("setup");
   assert.ok(await p.getByText("Administrator active").isVisible());
+  await visit("claims");
   await visit("admin", "h1");
   await p.getByText("Result acknowledged", { exact: true }).first().waitFor();
   await p

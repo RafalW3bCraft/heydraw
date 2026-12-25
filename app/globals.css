@@ -1569,3 +1569,96 @@ details + button {
     font-size: 0.77rem;
   }
 }
+.bell {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 44px;
+}
+.bell i {
+  position: absolute;
+  right: 3px;
+  top: 7px;
+  border: 2px solid white;
+  border-radius: 50%;
+  width: 13px;
+  height: 13px;
+  background: #ef6441;
+}
+.award {
+  background: #edf5dd;
+  padding: 20px;
+  border-radius: 18px;
+  margin: 20px 0;
+  overflow-wrap: anywhere;
+}
+.claims .box {
+  overflow-wrap: anywhere;
+}
+.case {
+  scroll-margin-top: 30px;
+}
+.case:target {
+  outline: 2px solid #568254;
+}
+.case summary {
+  background: #eef5e6;
+  border-radius: 12px;
+  padding: 14px;
+}
+.case details:first-of-type summary {
+  background: var(--light);
+}
+.history {
+  list-style: none;
+  border-left: 2px solid #c4db9c;
+  margin: 24px 6px;
+  padding: 0 0 0 22px;
+}
+.history li {
+  position: relative;
+  line-height: 1.6;
+  margin: 16px 0;
+}
+.history li:before {
+  content: "";
+  position: absolute;
+  left: -29px;
+  top: 6px;
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  background: var(--ink);
+  box-shadow: 0 0 0 4px white;
+}
+.history small {
+  display: block;
+}
+@media (min-width: 851px) {
+  .claims {
+    grid-template-columns: minmax(0, 1.35fr) minmax(0, 1fr);
+  }
+}
+@media (max-width: 1150px) {
+  .actions span {
+    display: none;
+  }
+  .head .actions {
+    gap: 8px;
+  }
+}
+@media (max-width: 390px) {
+  .actions .bell {
+    width: 26px;
+  }
+  .head .actions {
+    gap: 5px;
+  }
+  .head {
+    gap: 5px;
+  }
+  .logo {
+    font-size: 1.24rem;
+  }
+}

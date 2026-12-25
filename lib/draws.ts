@@ -3,6 +3,9 @@ import { z } from "zod";
 import { now, lock, tx, type Query } from "./db";
 import { audit, check, Problem, who } from "./auth";
 import { commit, pick, type Terms, type Campaign } from "./proof";
+import { awardOf } from "./awards";
+import { available, campaignRules, maintain, openClaim } from "./claims";
+import { notify } from "./mail";
 import { rules, themes, type Member } from "./model";
 
 type Row = Terms & { secret: string; commitment: string; state: string };
@@ -21,8 +24,9 @@ async function create(
   actor: string,
   input: z.infer<typeof spec>,
   sample = false,
+  terms: string = rules,
 ) {
-  const d = { ...input, id: randomUUID(), rules };
+  const d = { ...input, id: randomUUID(), rules: terms };
   const seed = randomBytes(32).toString("hex");
   await q(
     "INSERT INTO campaigns(id,title,description,theme,capacity,ends,state,secret,commitment,created,rules) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -36,7 +40,7 @@ async function create(
     seed,
     await commit(d, seed),
     now(),
-    rules,
+    terms,
   );
   await audit(q, actor, sample ? "Preview opened" : "Draft created", d.id);
   return d.id;
@@ -82,6 +86,7 @@ export async function prepare() {
         lock,
       now(),
     );
+    await maintain(q);
     for (const d of due) await finish(q, d, "Deadline reached");
   });
 }
@@ -107,6 +112,7 @@ async function finish(q: Query, d: Row, reason: string) {
       roster,
       position,
     );
+    await openClaim(q, d.id, d.rules, list[position]);
   }
   await q(
     "UPDATE campaigns SET state=?,closed=?,reason=? WHERE id=?",
@@ -155,6 +161,18 @@ export async function change(
   return tx(async (q) => {
     const m = await who(q, session, true);
     check(m, 401, "Sign in before continuing.");
+    if (action === "seen") {
+      await q("UPDATE notices SET seen=1 WHERE member=? AND seen=0", m.id);
+      return {};
+    }
+    if (action === "retry-mail") {
+      check(m.role === "admin", 403, "Admin access required.");
+      await q(
+        "UPDATE notices SET mail='queued',attempts=0,retry_at=0 WHERE mail='failed'",
+      );
+      await audit(q, m.id, "Mail retried", "notifications");
+      return {};
+    }
     if (action === "support") {
       const body = z.string().trim().min(8).max(1000).parse(b.body);
       await q(
@@ -169,15 +187,29 @@ export async function change(
     if (!["enter", "favorite", "acknowledge"].includes(action))
       check(m.role === "admin", 403, "Admin access required.");
     if (action === "create")
-      return { id: await create(q, m.id, spec.parse(b)) };
+      return {
+        id: await create(
+          q,
+          m.id,
+          spec.parse(b),
+          false,
+          await campaignRules(q, b),
+        ),
+      };
     const id = z.string().uuid().parse(b.id);
     if (action === "reply") {
       const [msg] = await q(
-        "UPDATE messages SET answer=? WHERE id=? RETURNING id",
+        "UPDATE messages SET answer=? WHERE id=? RETURNING member",
         z.string().trim().min(2).max(1000).parse(b.answer),
         id,
       );
       check(msg, 404, "Request unavailable.");
+      await notify(
+        q,
+        String(msg.member),
+        null,
+        "Support replied to your request.",
+      );
       await audit(q, m.id, "Support reply", id);
       return {};
     }
@@ -207,7 +239,9 @@ export async function change(
       id,
       m.id,
     );
+    const award = awardOf(d.rules);
     if (action === "acknowledge") {
+      check(!award, 409, "Open your claims inbox to respond.");
       const [result] = await q(
         "UPDATE results SET acknowledged=? WHERE campaign=? AND receipt=? AND acknowledged IS NULL RETURNING campaign",
         now(),
@@ -230,6 +264,24 @@ export async function change(
         409,
         "Review the current draw rules before entering.",
       );
+      await available(q, award);
+      if (award?.mode === "prize") {
+        check(
+          b.eligible === true,
+          400,
+          "Confirm eligibility under the sponsor rules.",
+        );
+        check(
+          (
+            await q(
+              "SELECT member FROM contacts WHERE member=? AND confirmed=1",
+              m.id,
+            )
+          ).length,
+          409,
+          "Verify your email before entering.",
+        );
+      }
       const [{ n }] = await q<{ n: number }>(
         "SELECT count(*) AS n FROM tickets WHERE campaign=?",
         id,
@@ -266,6 +318,15 @@ export async function change(
         id,
       );
     } else if (action === "pause" || action === "publish") {
+      if (action === "publish") {
+        await available(q, award);
+        if (award?.mode === "prize")
+          check(
+            b.confirmed === true,
+            400,
+            "Confirm publication of this prize.",
+          );
+      }
       check(
         d.ends > now() &&
           (action === "pause"

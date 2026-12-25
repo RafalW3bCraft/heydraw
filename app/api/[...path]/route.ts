@@ -1,4 +1,7 @@
-import { NextRequest, NextResponse } from "next/server";
+import { timingSafeEqual } from "node:crypto";
+import { desk } from "@/lib/claims";
+import { contact, flush, mailReady, sendDecision } from "@/lib/mail";
+import { NextRequest, NextResponse, after } from "next/server";
 import { ZodError } from "zod";
 import { auth, check, digest, limit, Problem, ttl, who } from "@/lib/auth";
 import { tx, temporary, now } from "@/lib/db";
@@ -33,6 +36,17 @@ function fail(e: unknown) {
   );
   return send({ error: "Service temporarily unavailable. Please retry." }, 503);
 }
+async function refresh() {
+  await prepare();
+  if (mailReady())
+    after(async () => {
+      try {
+        await flush();
+      } catch {
+        console.error("Mail dispatch delayed");
+      }
+    });
+}
 export async function GET(req: NextRequest) {
   try {
     const path = req.nextUrl.pathname.slice(5);
@@ -41,7 +55,7 @@ export async function GET(req: NextRequest) {
       await tx((q) => q("SELECT 1"));
       return send({ ok: true });
     }
-    await prepare();
+    await refresh();
     const session = req.cookies.get(cookie)?.value || "";
     return await tx(async (q) => {
       if (/^proof\/[a-f0-9-]{36}$/.test(path))
@@ -84,6 +98,7 @@ export async function GET(req: NextRequest) {
         (await q("SELECT id FROM setup WHERE id='admin'")).length === 0;
       return send({
         draws,
+        desk: await desk(q, user),
         setupAvailable,
         user,
         messages,
@@ -123,6 +138,27 @@ async function read(req: NextRequest) {
 }
 export async function POST(req: NextRequest) {
   try {
+    if (req.nextUrl.pathname === "/api/maintenance") {
+      const key = process.env.MAINTENANCE_KEY || "";
+      check(
+        key.length >= 32 &&
+          timingSafeEqual(
+            Buffer.from(digest(req.headers.get("authorization") || "")),
+            Buffer.from(digest("Bearer " + key)),
+          ),
+        403,
+        "Scheduler access required.",
+      );
+      await prepare();
+      const accepted = await flush();
+      await tx((q) =>
+        q(
+          "INSERT INTO scheduler(id,checked) VALUES(1,?) ON CONFLICT(id) DO UPDATE SET checked=excluded.checked",
+          now(),
+        ),
+      );
+      return send({ ok: true, accepted });
+    }
     const origin = req.headers.get("origin") || "";
     const allowed = secure
       ? [
@@ -145,6 +181,15 @@ export async function POST(req: NextRequest) {
     const ip =
       req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
     await limit("all/" + ip, 180, 60);
+    if (action === "decision-code")
+      return send(await sendDecision(session, body));
+    if (["send-code", "verify-code"].includes(action)) {
+      await limit("contact/" + ip, 20);
+      return send(await contact(action, body, session));
+    }
+    if (action === "claim") {
+      await refresh();
+    }
     if (["register", "login", "recover"].includes(action))
       await limit("auth/" + ip, 30);
     if (
@@ -158,6 +203,7 @@ export async function POST(req: NextRequest) {
         "revoke",
         "setup",
         "remove",
+        "claim",
       ].includes(action)
     ) {
       const result = await auth(action, body, session);
@@ -175,7 +221,7 @@ export async function POST(req: NextRequest) {
         });
       return res;
     }
-    await prepare();
+    await refresh();
     if (action === "support") await limit("support/" + session, 6);
     return send(await change(action, body, session));
   } catch (e) {

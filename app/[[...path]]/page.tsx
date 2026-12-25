@@ -11,6 +11,7 @@ export default async function Page({
     ![
       "explore",
       "try",
+      "claims",
       "entries",
       "saved",
       "results",

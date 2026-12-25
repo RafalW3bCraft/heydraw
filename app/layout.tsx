@@ -3,9 +3,8 @@ import "@fontsource-variable/manrope";
 import "./globals.css";
 import type { Metadata } from "next";
 export const metadata: Metadata = {
-  title: "Heydraw · Free practice draws",
-  description:
-    "Choose a free practice draw, keep your receipt, and verify the result. No real prizes.",
+  title: "Heydraw · Free draws",
+  description: "Choose a free draw, keep your receipt, and verify the result.",
   robots: { index: false, follow: false },
 };
 export default function Layout({ children }: { children: React.ReactNode }) {

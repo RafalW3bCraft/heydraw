@@ -1,0 +1,45 @@
+# Prize operations
+
+The hosted preview supports practice and rehearsal. A rehearsal is free, has no inventory and sends no prize emails. Real campaigns are disabled by default. The supported pilot is one free entry per eligible account, one physical item, one winning receipt, sponsor-managed delivery and no alternate selection. No paid entries, checkout, cash, automatic shipping or redraws are implemented.
+
+## Rehearse the workflow
+
+1. In Administration choose Rehearsal, a title that says test, a capacity of two and a deadline. Check the locked details and publish. An operator cannot enter.
+2. Two members sign in separately and enter. Save both receipts. Verify the result when the second entry closes the draw. The original practice workflow remains unchanged for older draws.
+3. The selected member opens the bell or View claim and confirms with their password. Account closure waits for unresolved rehearsal and prize obligations. Users may contact support if they need help.
+4. In Fulfillment select Needs action. Request a correction to test resubmission. Use sample references only. Approve, then record a simulated carrier and tracking reference. A shipment record must correspond to actual sponsor confirmation in a real campaign.
+5. The winner confirms receipt or reports an issue. The operator records replacement dispatch or an agreed resolution. Verify the case history, public proof, inbox and status after reloading both sessions. Download the fulfillment report and check entry counts, time to claim, dispatch, receipt and dispute counts. The JSON includes every campaign with a claim. Filter it by sponsor and mode before sharing any figures.
+
+## Before real availability
+
+- Confirm legal entity, one eligible market, age limits, sponsor authorization, inventory, insurance, tax handling, delivery cost and timing, eligibility review, data retention, complaints and approved official rules. The operator must confirm that the rules match the product, including expiry, rejection, no redraw and corrections. Host the approved document at a permanent version-specific HTTPS URL. The commitment includes the URL and version. Archive the document separately as the URL alone cannot prove its contents.
+- Verify the operator mailbox and support inbox, sender domain, bounce handling and sponsor contact channel. Run a controlled mail delivery drill, including spam and bounce review, before offering an item. The transactional provider may accept a message that never reaches an inbox.
+- Provision durable PostgreSQL, an HTTPS application, reliable scheduling and monitoring. Verify restoration of an isolated backup, monitor successful scheduled runs, and record an incident owner. Avoid relying on the free preview for time-sensitive operations. Keep test users and practice seed data separate. Do not change plans without budget approval.
+- Review organizer access, sign-in MFA, eligibility evidence, independent result checks, operating cost and sponsor sign-off. Verification of an inbox alone cannot establish age, identity, residency or one person per account. The operator checks evidence via the sponsor's approved private process before approval. Record a non-sensitive reference to the check. Never upload identity documents or shipping addresses to Heydraw.
+
+## Configuration
+
+Configure secrets in the hosting provider. Never put keys or codes in a public repository, URL or ticket. Existing claims still require their email configuration if new prizes are disabled.
+
+| Setting | Purpose |
+| --- | --- |
+| DATABASE_URL | Dedicated PostgreSQL connection. Use secure transport for hosted data. |
+| APP_ORIGIN | Exact HTTPS origin without a trailing slash |
+| LEGAL_OPERATOR, PRIZE_MARKET, APPROVED_RULES_VERSION | Reviewed values for new drafts. Changing them stops new entries and publication on incompatible awards. |
+| OPERATOR_EMAIL | Private operator mailbox for high-impact decision codes |
+| MAIL_FROM, RESEND_API_KEY | Verified bare sender address and restricted provider credential |
+| MAINTENANCE_KEY | Random scheduler credential with at least 32 characters |
+| REAL_PRIZES_ENABLED | Leave unset until all launch checks pass. Only the literal true enables the gate. |
+| PREVIEW_CATALOG | Leave unset on a clean prize database |
+| SUPPORT_EMAIL, SECURE_COOKIES | Reachable support address and secure hosted cookies |
+
+Run authenticated POST /api/maintenance from a private scheduler every five minutes. Supply an Authorization header with the Bearer scheme and MAINTENANCE_KEY. The endpoint closes due draws, sends reminders, expires pending cases and drains up to five messages. It records a heartbeat after processing. Alert on failed calls or a growing queue. After 15 minutes without a heartbeat new prize drafts, publication and entries stop. Ordinary data requests also process deadlines. The scheduler is an external dependency and is not installed by deploying this code.
+
+After clearance, create one prize draft. Enter sponsor, prize, value such as USD 150, eligibility, delivery terms, a 48–720 hour claim window and approved rules URL. Check the public-facing draft fields, archive terms and commitment before publishing, and monitor the first entry. If issues occur, disable new prize entry, pause affected draws and keep maintenance and email running. Do not deploy a pre-claims build against active award campaigns.
+
+## Decisions and incidents
+
+- Selection and invitation commit together. Only the member attached to the winning ticket can act. Review time does not consume a submitted claim's response window. Each correction grants a new full window. One reminder is generated during the final 24 hours. Expiry, decline and rejection leave the result intact. Handle appeals through support and the published process.
+- Every claim action requires a current password and exact case version. For prize submissions, declines and operator decisions, request the six-digit decision code in the form. Only the latest code for the current action is valid for ten minutes. Initial email ownership is also verified before entry. Delivery updates and case notes are private to the member and operator.
+- Real claim alerts use a persistent queue with a stable provider idempotency key, five automatic attempts, and increasing delays. Check the operator queue and provider logs before retrying failed mail. Codes are immediate and expire. They are never included in the queue. Review stale alerts before manual retries. Inbox activity is authoritative.
+- Escalate missing packages to the sponsor. Verify delivery and complaint evidence independently. Keep sponsor and carrier records outside the application. Do not mark an unresolved case delivered. Reconcile the selection, dispatch, disputes and actual receipt before a sponsor renewal.

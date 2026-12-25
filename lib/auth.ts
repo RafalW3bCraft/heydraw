@@ -7,7 +7,7 @@ import {
 } from "node:crypto";
 import { z } from "zod";
 import { tx, now, lock, type Query } from "./db";
-import { rules, type Member } from "./model";
+import { type Member } from "./model";
 
 export class Problem extends Error {
   constructor(
@@ -148,7 +148,7 @@ export async function auth(
         digest(recovery),
         "member",
         now(),
-        rules,
+        "service-v2",
       );
       check(added, 409, "Choose a different username.");
       return { key: await issue(q, id, session), recovery };
@@ -201,7 +201,7 @@ export async function auth(
   const [m] = await tx((q) =>
     q<Saved>("SELECT * FROM members WHERE id=?", me.id),
   );
-  if (["password", "remove", "setup"].includes(action)) {
+  if (["password", "remove", "setup", "claim"].includes(action)) {
     await limit("confirm/" + me.id, 10);
     check(
       m &&
@@ -220,6 +220,15 @@ export async function auth(
     check(user && user.id === me.id, 401, "Please sign in again.");
     const [current] = await q<Saved>("SELECT * FROM members WHERE id=?", me.id);
     check(m && current.pass === m.pass, 401, "Please sign in again.");
+    if (action === "claim") {
+      const { transition } = await import("./claims");
+      const outcome = await transition(q, user, body);
+      await q(
+        "UPDATE limits SET hits=hits-1 WHERE bucket=? AND hits>0",
+        digest("confirm/" + me.id),
+      );
+      return outcome;
+    }
     if (action === "profile") {
       await q(
         "UPDATE members SET nickname=?,alerts=? WHERE id=?",
@@ -248,6 +257,20 @@ export async function auth(
         user.role === "member" && body.confirm === user.handle,
         400,
         "Confirm your username. Admin accounts require operator review.",
+      );
+      const active = await q(
+        "SELECT t.campaign FROM tickets t JOIN campaigns d ON d.id=t.campaign LEFT JOIN claims c ON c.campaign=t.campaign AND c.member=t.member WHERE t.member=? AND d.rules LIKE 'award-v1:%' AND (d.state IN ('open','paused') OR c.phase IN ('invited','correction','submitted','approved','shipped','disputed')) LIMIT 1",
+        me.id,
+      );
+      check(
+        !active.length,
+        409,
+        "Finish active prize or rehearsal draws and claims before closing. Contact support for help.",
+      );
+      await q("UPDATE claims SET tracking=NULL WHERE member=?", me.id);
+      await q(
+        "UPDATE claim_events SET note='' WHERE campaign IN (SELECT campaign FROM claims WHERE member=?)",
+        me.id,
       );
       await q("DELETE FROM members WHERE id=?", me.id);
       return { key: "" };

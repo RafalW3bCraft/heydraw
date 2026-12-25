@@ -1,0 +1,303 @@
+import {
+  randomInt,
+  randomUUID,
+  createHmac,
+  timingSafeEqual,
+} from "node:crypto";
+import { z } from "zod";
+import { check, who, limit } from "./auth";
+import { tx, now, lock, type Query } from "./db";
+export function mailReady() {
+  return (
+    !!process.env.RESEND_API_KEY &&
+    z.email().safeParse(process.env.MAIL_FROM).success &&
+    /^https:\/\/[a-z0-9.-]+$/i.test(process.env.APP_ORIGIN || "")
+  );
+}
+async function deliver(email: string, message: string, id: string) {
+  const response = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      Authorization: "Bearer " + process.env.RESEND_API_KEY,
+      "Idempotency-Key": "heydraw/" + id,
+    },
+    body: JSON.stringify({
+      from: process.env.MAIL_FROM,
+      to: [email],
+      subject: "Heydraw account update",
+      text:
+        message +
+        "\n\nOpen Heydraw directly at " +
+        process.env.APP_ORIGIN +
+        "/claims. Never pay a claim fee or share a code.",
+    }),
+    signal: AbortSignal.timeout(5000),
+    redirect: "error",
+    cache: "no-store",
+  });
+  return response.ok && !!(await response.json()).id;
+}
+const signature = (id: string, email: string, code: string) =>
+  createHmac("sha256", process.env.RESEND_API_KEY!)
+    .update(JSON.stringify([id, email, code]))
+    .digest();
+export async function contact(
+  action: string,
+  body: Record<string, unknown>,
+  session: string,
+) {
+  check(mailReady(), 409, "Email verification is unavailable.");
+  const m = await tx((q) => who(q, session));
+  check(m?.role === "member", 403, "Sign in as a member.");
+  const request = action === "send-code";
+  await limit("email/" + action + "/" + m.id, request ? 3 : 10);
+  if (request) {
+    const email = z.email().max(254).parse(body.email).toLowerCase();
+    await limit("recipient/" + email, 4, 3600);
+    const code = String(randomInt(100000, 1000000));
+    const challenge = signature(m.id, email, code).toString("hex");
+    await tx(async (q) => {
+      check((await who(q, session, true))?.id === m.id, 401, "Sign in again.");
+      const [row] = await q(
+        "INSERT INTO contacts(member,email,challenge,expires) VALUES(?,?,?,?) ON CONFLICT(member) DO UPDATE SET email=excluded.email,challenge=excluded.challenge,expires=excluded.expires,attempts=0 WHERE contacts.confirmed=0 RETURNING member",
+        m.id,
+        email,
+        challenge,
+        now() + 600,
+      );
+      check(row, 409, "Your address is already verified.");
+    });
+    const ok = await deliver(
+      email,
+      "Your Heydraw confirmation code is " +
+        code +
+        ". Enter it in the browser where you requested it within 10 minutes. Ignore unexpected requests.",
+      randomUUID(),
+    ).catch(() => false);
+    check(ok, 503, "Could not send a code. Please try later.");
+  } else {
+    const code = z
+      .string()
+      .regex(/^\d{6}$/)
+      .parse(body.code);
+    const success = await tx(async (q) => {
+      check((await who(q, session, true))?.id === m.id, 401, "Sign in again.");
+      const [row] = await q<{ challenge: string; email: string }>(
+        "SELECT challenge,email FROM contacts WHERE member=? AND confirmed=0 AND expires>? AND attempts<5" +
+          lock,
+        m.id,
+        now(),
+      );
+      if (!row) return false;
+      if (
+        !timingSafeEqual(
+          Buffer.from(row.challenge, "hex"),
+          signature(m.id, row.email, code),
+        )
+      ) {
+        await q("UPDATE contacts SET attempts=attempts+1 WHERE member=?", m.id);
+        return false;
+      }
+      await q(
+        "UPDATE contacts SET confirmed=1,challenge=NULL,expires=NULL WHERE member=?",
+        m.id,
+      );
+      return true;
+    }).catch((e) => {
+      if (e.code === "23505" || e.errcode === 2067) return false;
+      throw e;
+    });
+    check(
+      success,
+      409,
+      "Check the code or request a new one. Use a unique address.",
+    );
+  }
+  return { ok: true };
+}
+export async function notify(
+  q: Query,
+  member: string,
+  campaign: string | null,
+  message: string,
+  email = false,
+) {
+  await q(
+    "INSERT INTO notices(id,member,campaign,message,at_time,mail) SELECT ?,id,?,?,?,? FROM members WHERE id=?",
+    randomUUID(),
+    campaign,
+    message,
+    now(),
+    email ? "queued" : "none",
+    member,
+  );
+}
+// A short lease separates the database transaction from the provider request.
+export async function flush() {
+  if (!mailReady()) return 0;
+  let sent = 0;
+  for (let i = 0; i < 5; i++) {
+    const row = await tx(async (q) => {
+      const [n] = await q<{
+        id: string;
+        member: string;
+        message: string;
+        attempts: number;
+      }>(
+        "SELECT id,member,message,attempts FROM notices WHERE mail='queued' AND retry_at<=? ORDER BY at_time,id LIMIT 1" +
+          lock,
+        now(),
+      );
+      if (!n) return;
+      const [c] = await q<{ email: string }>(
+        "SELECT email FROM contacts WHERE member=? AND confirmed=1",
+        n.member,
+      );
+      await q(
+        "UPDATE notices SET attempts=attempts+1,retry_at=? WHERE id=?",
+        now() + 90,
+        n.id,
+      );
+      return { ...n, email: c?.email };
+    });
+    if (!row) break;
+    const ok =
+      row.email &&
+      (await deliver(row.email, row.message, row.id).catch(() => false));
+    if (ok) sent++;
+    await tx((q) =>
+      q(
+        "UPDATE notices SET mail=?,retry_at=? WHERE id=? AND attempts=?",
+        ok ? "accepted" : row.attempts >= 4 ? "failed" : "queued",
+        now() + 60 * 2 ** row.attempts,
+        row.id,
+        row.attempts + 1,
+      ),
+    );
+  }
+  return sent;
+}
+
+// Bind a short-lived confirmation to a single account, campaign, version and action.
+export async function decisionCode(
+  q: Query,
+  member: string,
+  campaign: string,
+  version: number,
+  step: string,
+  code: unknown,
+) {
+  const [row] = await q<{ challenge: string }>(
+    "SELECT challenge FROM decision_codes WHERE campaign=? AND member=? AND version=? AND action=? AND expires>?" +
+      lock,
+    campaign,
+    member,
+    version,
+    step,
+    now(),
+  );
+  check(
+    mailReady() &&
+      row &&
+      typeof code === "string" &&
+      /^\d{6}$/.test(code) &&
+      timingSafeEqual(
+        Buffer.from(row.challenge, "hex"),
+        signature(member, JSON.stringify([campaign, version, step]), code),
+      ),
+    409,
+    "Request a fresh decision code or check the one you entered.",
+  );
+  await q("DELETE FROM decision_codes WHERE campaign=?", campaign);
+}
+export async function sendDecision(
+  session: string,
+  b: Record<string, unknown>,
+) {
+  check(mailReady(), 409, "Email confirmation is unavailable.");
+  const m = await tx((q) => who(q, session));
+  check(m, 401, "Sign in again.");
+  await limit("decision/" + m.id, 10);
+  const id = z.uuid().parse(b.id);
+  const step = z
+    .enum([
+      "submit",
+      "decline",
+      "approve",
+      "reject",
+      "ship",
+      "replace",
+      "resolve",
+      "correct",
+    ])
+    .parse(b.step);
+  const version = z.number().int().positive().parse(b.version);
+  const code = String(randomInt(100000, 1000000));
+  const challenge = signature(
+    m.id,
+    JSON.stringify([id, version, step]),
+    code,
+  ).toString("hex");
+  const email = await tx(async (q) => {
+    check((await who(q, session, true))?.id === m.id, 401, "Sign in again.");
+    const [c] = await q<{ phase: string; member: string }>(
+      "SELECT phase,member FROM claims WHERE campaign=? AND version=?" + lock,
+      id,
+      version,
+    );
+    const [d] = await q<{ rules: string }>(
+      "SELECT rules FROM campaigns WHERE id=?",
+      id,
+    );
+    const { awardOf } = await import("./awards");
+    const { steps } = await import("./claims");
+    check(
+      c &&
+        d &&
+        awardOf(d.rules)?.mode === "prize" &&
+        steps[step].role === m.role &&
+        steps[step].from.some((p) => p === c.phase) &&
+        (m.role === "admin" || c.member === m.id),
+      409,
+      "Check your current claim status.",
+    );
+    const to =
+      m.role === "admin"
+        ? process.env.OPERATOR_EMAIL
+        : (
+            await q<{ email: string }>(
+              "SELECT email FROM contacts WHERE member=? AND confirmed=1",
+              m.id,
+            )
+          )[0]?.email;
+    check(
+      to && z.email().safeParse(to).success,
+      409,
+      "Verified destination unavailable.",
+    );
+    await q(
+      "INSERT INTO decision_codes(campaign,member,version,action,challenge,expires) VALUES(?,?,?,?,?,?) ON CONFLICT(campaign) DO UPDATE SET member=excluded.member,version=excluded.version,action=excluded.action,challenge=excluded.challenge,expires=excluded.expires",
+      id,
+      m.id,
+      version,
+      step,
+      challenge,
+      now() + 600,
+    );
+    return to;
+  });
+  const ok = await deliver(
+    email,
+    "Confirm " +
+      step +
+      " for draw " +
+      id +
+      " using code " +
+      code +
+      ". It expires in ten minutes. If you did not request this, contact support.",
+    randomUUID(),
+  ).catch(() => false);
+  check(ok, 503, "Delivery failed. Please request another code later.");
+  return { ok: true };
+}

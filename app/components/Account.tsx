@@ -39,7 +39,7 @@ export function Auth({ page, act }: { page: string; act: Act }) {
   const suffix = draw ? "?draw=" + encodeURIComponent(draw) : "";
   return (
     <div className="box narrow">
-      <span className="eyebrow">Heydraw · Free preview</span>
+      <span className="eyebrow">Heydraw · Free entry</span>
       <h1>{label}</h1>
       <form
         onSubmit={(e) => {
@@ -174,12 +174,15 @@ export function Profile({
                   name="alerts"
                   defaultChecked={!!m.alerts}
                 />{" "}
-                Show winning receipt reminders
+                Show practice result reminders
               </label>
               <button>Save settings</button>
             </form>
           </section>
           <section className="box">
+            <p>
+              <Link href="/claims">Claims and notifications →</Link>
+            </p>
             <h2>Signed-in sessions</h2>
             {state.sessions.map((s, i) => (
               <p key={i}>
@@ -213,6 +216,7 @@ export function Profile({
               <p>
                 This permanently deletes your profile, sessions, saved items and
                 support messages. Anonymous tickets remain in their draws.
+                Resolve open prize and rehearsal entries or claims first.
               </p>
               <form onSubmit={(e) => act("remove", form(e))}>
                 <label>

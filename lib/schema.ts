@@ -41,4 +41,32 @@ CREATE TABLE IF NOT EXISTS messages(
  body TEXT NOT NULL, at_time INTEGER NOT NULL, answer TEXT
 );
 CREATE TABLE IF NOT EXISTS setup(id TEXT PRIMARY KEY);
+CREATE TABLE IF NOT EXISTS contacts(
+ member TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE,
+ email TEXT NOT NULL, confirmed INTEGER NOT NULL DEFAULT 0, challenge TEXT, expires INTEGER, attempts INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS verified_contact ON contacts(email) WHERE confirmed=1;
+CREATE TABLE IF NOT EXISTS claims(
+ campaign TEXT PRIMARY KEY REFERENCES results(campaign), member TEXT NOT NULL,
+ phase TEXT NOT NULL CHECK(phase IN ('invited','submitted','correction','approved','shipped','disputed','received','declined','expired','rejected','resolved')),
+ deadline INTEGER NOT NULL, updated INTEGER NOT NULL, version INTEGER NOT NULL, tracking TEXT, reminded INTEGER DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS claims_due ON claims(phase,deadline);
+CREATE INDEX IF NOT EXISTS claims_owner ON claims(member);
+CREATE TABLE IF NOT EXISTS scheduler(id INTEGER PRIMARY KEY, checked INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS decision_codes(
+ campaign TEXT PRIMARY KEY REFERENCES claims(campaign), member TEXT REFERENCES members(id) ON DELETE CASCADE,
+ version INTEGER NOT NULL, action TEXT NOT NULL, challenge TEXT NOT NULL, expires INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS claim_events(
+ campaign TEXT REFERENCES claims(campaign), version INTEGER NOT NULL, at_time INTEGER NOT NULL,
+ phase TEXT NOT NULL, note TEXT NOT NULL, actor TEXT NOT NULL, PRIMARY KEY(campaign,version)
+);
+CREATE TABLE IF NOT EXISTS notices(
+ id TEXT PRIMARY KEY,member TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+ campaign TEXT REFERENCES campaigns(id),message TEXT NOT NULL,at_time INTEGER NOT NULL,seen INTEGER NOT NULL DEFAULT 0,
+ mail TEXT NOT NULL DEFAULT 'none', attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0
+);
+CREATE INDEX IF NOT EXISTS notices_inbox ON notices(member,at_time);
+CREATE INDEX IF NOT EXISTS notices_due ON notices(mail,retry_at);
 `;

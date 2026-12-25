@@ -3,7 +3,7 @@ const pages: Record<string, [string, string][]> = {
   terms: [
     [
       "Using Heydraw",
-      "These preview terms apply to the free Heydraw practice service. By registering you confirm you are at least 18, are allowed to participate where you live, and agree to these terms and the draw rules. The preview offers no goods, money, discounts or other item of value. Product illustrations are examples. No brand sponsorship is implied.",
+      "Heydraw offers free entry. Check the label and rules on each draw before joining. By registering you confirm you are at least 18, are allowed to participate where you live, and agree to these terms and the draw rules. Practice and rehearsal draws offer nothing of value. Only a draw marked Real prize offers the stated item, subject to its published rules, eligibility checks and response deadlines. Product illustrations are examples. No brand sponsorship is implied.",
     ],
     [
       "Your account",
@@ -15,13 +15,17 @@ const pages: Record<string, [string, string][]> = {
     ],
     [
       "Changes",
-      "We will publish revisions here with a new version. The recorded version and commitment on each draw identify its terms. Real prize campaigns would need separate published terms.",
+      "We will publish revisions here with a new version. The recorded version and commitment on each draw identify its terms. A real campaign also identifies its operator, sponsor, eligibility, prize, delivery terms and official rules. Keep a copy of those terms.",
     ],
   ],
   privacy: [
     [
       "Information you provide",
       "We store a username, nickname, salted password hash, recovery code digest, role, sign-up time, terms version and notification preference. We also keep session digests, saved draws, entry receipts, support messages and replies. Use a pseudonym. Please do not provide payment details, identity documents or shipping information.",
+    ],
+    [
+      "Claims and contact details",
+      "Prize campaigns require a unique verified email address. We use Resend for verification codes and transactional claim messages when email is enabled. Codes expire in ten minutes. We store a private claim timeline, review notes, deadlines, dispatch references and decisions. The operator can see the verified address during active prize review and delivery. The sponsor coordinates delivery under the campaign rules. Use non-sensitive references here. Never put identification documents or a postal address in support or claim notes.",
     ],
     [
       "How we use it",
@@ -33,7 +37,7 @@ const pages: Record<string, [string, string][]> = {
     ],
     [
       "Retention and control",
-      "Sessions expire after seven days. Expired rate counters and sessions are cleaned during later activity. Close your account in Profile to remove credentials, sessions, favorites and support threads. Random account references, entries, selection records and administrative history remain for the life of the preview database to preserve results. Temporary storage may reset earlier. Contact us for access, correction or deletion requests.",
+      "Sessions expire after seven days. Expired rate counters and sessions are cleaned during later activity. After pending prize and rehearsal entries and claims are settled, closing your account removes credentials, sessions, verified contact, inbox, case notes, tracking references, favorites and support threads. Contact support if you need help sooner. Random account references, entries, selection records and administrative history remain for the life of the preview database to preserve results. Temporary storage may reset earlier. Contact us for access, correction or deletion requests.",
     ],
   ],
   cookies: [
@@ -48,8 +52,8 @@ const pages: Record<string, [string, string][]> = {
   ],
   rules: [
     [
-      "Free practice only",
-      "No purchase, payment or prize. Participants must be 18 or older and permitted to take part where they live. Each member account can submit one receipt per draw. Multiple accounts per person are prohibited. Identity is not independently verified. Admins cannot enter.",
+      "Free entry",
+      "No purchase or entry fee. Practice draws and rehearsals have no prize. Participants must be 18 or older and permitted to take part where they live. Each member account can submit one receipt per draw. Multiple accounts per person are prohibited. A verified email alone does not establish identity. The operator must review eligibility for real prizes. Admins cannot enter.",
     ],
     [
       "Closing conditions",
@@ -61,7 +65,15 @@ const pages: Record<string, [string, string][]> = {
     ],
     [
       "Finding your result",
-      "Check My entries after the close. Winners can acknowledge the result there. This action has no cash value and does not initiate shipping. Use Support for questions and include your receipt, never your recovery code.",
+      "Check My entries after the close. Practice winners can acknowledge the result there. This action has no cash value and does not initiate shipping. Use Support for questions and include your receipt, never your recovery code.",
+    ],
+    [
+      "Claims and deadlines",
+      "Only the account holding the selected receipt may respond in Claims. Real campaigns require a verified contact, eligibility agreement, password and email confirmation. The claim period starts when selection is recorded. Submit or decline before the stated deadline. A requested correction starts a new full window. Missing the deadline, declining or a final rejection closes the claim without a redraw. Contact support promptly to contest an error. Check your inbox even if an email is delayed.",
+    ],
+    [
+      "Delivery and disputes",
+      "The operator verifies eligibility against the published terms. After approval, the sponsor arranges delivery. Check the dispatch reference and confirm receipt or report a problem in Claims. Operators can record a replacement or document a resolution. No fee is due to claim. Rehearsals simulate these steps without delivery.",
     ],
   ],
   fairness: [
@@ -88,8 +100,8 @@ const pages: Record<string, [string, string][]> = {
       "Heydraw lets you try an entire draw, from picking an item to checking an anonymous receipt. Use a nickname, save your recovery code and browse the preview catalog.",
     ],
     [
-      "Why practice first",
-      "We are testing how people understand odds, receipts and result verification. This preview has no sponsored prizes or checkout. Your feedback is welcome.",
+      "Practice first",
+      "We are testing how people understand odds, receipts and result verification. Use a practice draw or fulfillment rehearsal to try the process for free. Your feedback is welcome.",
     ],
   ],
   contact: [
@@ -117,7 +129,7 @@ export default function Policies({
   };
   return (
     <article className="box prose">
-      <span className="eyebrow">Preview v1 · 25 December 2026</span>
+      <span className="eyebrow">Service v2 · 25 December 2026</span>
       <h1>{names[page]}</h1>
       {pages[page]?.map(([title, text]) => (
         <section key={title}>
@@ -127,11 +139,11 @@ export default function Policies({
       ))}
       <hr />
       <p>
-        Heydraw preview team · <a href={"mailto:" + email}>{email}</a>
+        Heydraw team · <a href={"mailto:" + email}>{email}</a>
       </p>
       <Link href="/rules">Draw rules</Link> ·{" "}
       <Link href="/fairness">Verification</Link> ·{" "}
-      <Link href="/contact">Support</Link>
+      <Link href="/claims">Claims</Link> · <Link href="/contact">Support</Link>
     </article>
   );
 }
