@@ -40,6 +40,9 @@ function enabled() {
   return Object.values(requirements()).every(Boolean);
 }
 export async function operations(q: Query) {
+  const [preview] = await q<{ checked: number }>(
+    "SELECT checked FROM scheduler WHERE id=2",
+  );
   const [pulse] = await q<{ checked: number }>(
     "SELECT checked FROM scheduler WHERE id=1",
   );
@@ -58,6 +61,10 @@ export async function operations(q: Query) {
   return {
     checks,
     lastRun: pulse?.checked ?? null,
+    previewRun: preview?.checked ?? null,
+    previewEnabled:
+      process.env.HEYDRAW_PREVIEW_CRON === "github" &&
+      process.env.REAL_PRIZES_ENABLED !== "true",
     delivery: Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])),
     issues,
   };
@@ -345,6 +352,7 @@ export async function desk(q: Query, m: Member | null) {
       notices: [],
       email: null,
       pending: false,
+      optedIn: false,
       mailFailures: 0,
       queued: 0,
     };
@@ -368,7 +376,7 @@ export async function desk(q: Query, m: Member | null) {
     m.id,
   );
   const [contact] = await q(
-    "SELECT confirmed,email FROM contacts WHERE member=?",
+    "SELECT confirmed,email,EXISTS(SELECT 1 FROM mail_preferences p WHERE p.member=contacts.member) AS opted FROM contacts WHERE member=?",
     m.id,
   );
   const counts = admin
@@ -386,6 +394,7 @@ export async function desk(q: Query, m: Member | null) {
     history,
     notices,
     email: contact?.confirmed ? contact.email : null,
+    optedIn: !!contact?.opted,
     pending: !!contact && !contact.confirmed,
     mailFailures: Number(counts.find((x) => x.mail === "failed")?.n || 0),
     queued: Number(counts.find((x) => x.mail === "queued")?.n || 0),

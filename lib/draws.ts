@@ -5,7 +5,7 @@ import { audit, check, Problem, who } from "./auth";
 import { commit, pick, type Terms, type Campaign } from "./proof";
 import { awardOf } from "./awards";
 import { available, campaignRules, maintain, openClaim } from "./claims";
-import { notify } from "./mail";
+import { notify, mailReady } from "./mail";
 import { rules, themes, type Member } from "./model";
 
 type Row = Terms & { secret: string; commitment: string; state: string };
@@ -161,6 +161,29 @@ export async function change(
   return tx(async (q) => {
     const m = await who(q, session, true);
     check(m, 401, "Sign in before continuing.");
+    if (action === "email-alerts") {
+      check(m.role === "member", 403, "Member access required.");
+      if (z.boolean().parse(b.enabled)) {
+        check(mailReady(), 409, "Email delivery is not configured.");
+        const [verified] = await q(
+          "SELECT member FROM contacts WHERE member=? AND confirmed=1",
+          m.id,
+        );
+        check(verified, 409, "Verify your address first.");
+        await q(
+          "INSERT INTO mail_preferences(member,opted_at) VALUES(?,?) ON CONFLICT DO NOTHING",
+          m.id,
+          now(),
+        );
+      } else {
+        await q("DELETE FROM mail_preferences WHERE member=?", m.id);
+        await q(
+          "UPDATE notices SET mail='none' WHERE member=? AND mail IN ('queued','failed') AND id IN (SELECT notice FROM optional_mail)",
+          m.id,
+        );
+      }
+      return {};
+    }
     if (action === "seen") {
       await q("UPDATE notices SET seen=1 WHERE member=? AND seen=0", m.id);
       return {};

@@ -126,15 +126,23 @@ export async function notify(
   message: string,
   email = false,
 ) {
-  await q(
-    "INSERT INTO notices(id,member,campaign,message,at_time,mail) SELECT ?,id,?,?,?,? FROM members WHERE id=?",
-    randomUUID(),
+  const id = randomUUID();
+  const optional =
+    !email &&
+    mailReady() &&
+    (await q("SELECT member FROM mail_preferences WHERE member=?", member))
+      .length > 0;
+  const added = await q(
+    "INSERT INTO notices(id,member,campaign,message,at_time,mail) SELECT ?,id,?,?,?,? FROM members WHERE id=? RETURNING id",
+    id,
     campaign,
     message,
     now(),
-    email ? "queued" : "none",
+    email || optional ? "queued" : "none",
     member,
   );
+  if (optional && added.length)
+    await q("INSERT INTO optional_mail(notice) VALUES(?)", id);
 }
 // A short lease separates the database transaction from the provider request.
 export async function flush() {
@@ -153,6 +161,15 @@ export async function flush() {
         now(),
       );
       if (!n) return;
+      const [cancelled] = await q(
+        "SELECT 1 FROM optional_mail WHERE notice=? AND NOT EXISTS (SELECT 1 FROM mail_preferences WHERE member=?)",
+        n.id,
+        n.member,
+      );
+      if (cancelled) {
+        await q("UPDATE notices SET mail='none' WHERE id=?", n.id);
+        return null;
+      }
       // Never automatically send another alert to an address with a bounce or complaint.
       const [blocked] = await q(
         "SELECT 1 FROM notices n JOIN mail_delivery d ON d.notice=n.id WHERE n.member=? AND d.status IN ('bounced','complained','suppressed') LIMIT 1",
@@ -181,7 +198,7 @@ export async function flush() {
     if (ok) sent++;
     await tx(async (q) => {
       const updated = await q(
-        "UPDATE notices SET mail=?,retry_at=? WHERE id=? AND attempts=? RETURNING id",
+        "UPDATE notices SET mail=?,retry_at=? WHERE id=? AND attempts=? AND mail='queued' RETURNING id",
         ok ? "accepted" : row.attempts >= 4 ? "failed" : "queued",
         now() + 60 * 2 ** row.attempts,
         row.id,

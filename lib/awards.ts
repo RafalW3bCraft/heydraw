@@ -67,4 +67,5 @@ export type Desk = {
   queued: number;
   enabled: boolean;
   mailAvailable: boolean;
+  optedIn: boolean;
 };

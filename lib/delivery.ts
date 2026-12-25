@@ -41,7 +41,7 @@ async function alertOperator(q: Query, id: string) {
   if (!d) return;
   await q(
     "INSERT INTO notices(id,member,campaign,message,at_time) SELECT 'incident-' || n.id || '-' || m.id,m.id,n.campaign,?,? FROM notices n CROSS JOIN members m WHERE n.id=? AND m.role='admin' ON CONFLICT DO NOTHING",
-    "Prize email " +
+    "Account email " +
       d.status +
       ". Review delivery and follow up using the agreed support process.",
     now(),
@@ -49,7 +49,7 @@ async function alertOperator(q: Query, id: string) {
   );
   await q(
     "INSERT INTO notices(id,member,campaign,message,at_time) SELECT 'delivery-' || id,member,campaign,?,? FROM notices WHERE id=? ON CONFLICT DO NOTHING",
-    "There is a problem with email delivery. Check your claim here and contact support.",
+    "There is a problem with email delivery. Check your inbox here and contact support.",
     now(),
     d.notice,
   );

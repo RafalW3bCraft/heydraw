@@ -30,8 +30,10 @@ export type AdminData = {
   operations: {
     checks: Record<string, boolean>;
     lastRun: number | null;
+    previewRun: number | null;
+    previewEnabled: boolean;
     delivery: Record<string, number>;
-    issues: { campaign: string; status: string; updated: number }[];
+    issues: { campaign: string | null; status: string; updated: number }[];
   };
   stats: { members: number; results: number; tickets: number };
   messages: TicketMessage[];

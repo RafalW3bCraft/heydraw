@@ -1,0 +1,48 @@
+name: Heydraw preview maintenance
+on:
+  schedule:
+    - cron: "23 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [".github/workflows/maintenance.yml"]
+permissions:
+  id-token: write
+concurrency:
+  group: heydraw-preview-maintenance
+  cancel-in-progress: false
+jobs:
+  maintain:
+    if: github.repository == 'RafalW3bCraft/heydraw' && github.ref == 'refs/heads/main' && github.event.repository.private == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    steps:
+      - name: Process due draws, reminders and retries
+        shell: bash
+        run: |
+          set -euo pipefail
+          node --input-type=module <<'NODE'
+          import {setTimeout as wait} from 'node:timers/promises'
+          const endpoint='https://heydraw.onrender.com/api/preview-maintenance'
+          const url=new URL(process.env.ACTIONS_ID_TOKEN_REQUEST_URL)
+          url.searchParams.set('audience',endpoint)
+          if(process.env.GITHUB_EVENT_NAME==='push') await wait(85000)
+          for(let i=0;i<3;i++){
+            try{
+              const identity=await fetch(url,{redirect:'error',headers:{Authorization:'Bearer '+process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN},signal:AbortSignal.timeout(12000)})
+              if(!identity.ok)throw Error()
+              const {value}=await identity.json()
+              if(!value)throw Error()
+              const result=await fetch(endpoint,{method:'POST',redirect:'error',headers:{Authorization:'Bearer '+value},signal:AbortSignal.timeout(75000)})
+              if(result.status===409){console.log('Preview schedule disabled');break}
+              if(!result.ok){console.log('Maintenance returned HTTP '+result.status);throw Error()}
+              const data=await result.json()
+              if(!data.ok || data.mode!=='preview')throw Error()
+              console.log('Preview maintenance completed')
+              break
+            }catch{
+              if(i===2)throw Error('Maintenance could not be confirmed')
+              await wait(20000)
+            }
+          }
+          NODE

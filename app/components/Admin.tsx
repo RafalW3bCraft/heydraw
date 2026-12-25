@@ -15,6 +15,20 @@ function Readiness({ data }: { data: AdminData["operations"] }) {
           {ready ? "Configuration present" : "Prize publishing off"}
         </span>
       </div>
+      {data.previewEnabled && (
+        <div className="award">
+          <strong>Hourly preview maintenance</strong>
+          <p>
+            {data.previewRun
+              ? "Last successful run · " + when(data.previewRun)
+              : "Waiting for the first scheduled run."}
+          </p>
+          <small>
+            Draws also close on visits. The preview schedule does not enable
+            prize publishing.
+          </small>
+        </div>
+      )}
       <h2>Launch checklist</h2>
       <p>
         {passed} of {checks.length} technical checks passed. Confirm sponsor
@@ -40,8 +54,8 @@ function Readiness({ data }: { data: AdminData["operations"] }) {
         </ul>
         <small>
           {data.lastRun
-            ? "Last maintenance · " + when(data.lastRun)
-            : "No scheduled run recorded. Due draws are processed on visits."}
+            ? "Last prize maintenance · " + when(data.lastRun)
+            : "No commercial maintenance run recorded."}
         </small>
       </details>
       <details open={data.issues.length > 0 || undefined}>
@@ -72,9 +86,13 @@ function Readiness({ data }: { data: AdminData["operations"] }) {
             </p>
             {data.issues.map((issue, i) => (
               <p key={i}>
-                <Link href={"/claims#case-" + issue.campaign}>
-                  Review claim
-                </Link>{" "}
+                {issue.campaign ? (
+                  <Link href={"/claims#case-" + issue.campaign}>
+                    Review claim
+                  </Link>
+                ) : (
+                  <a href="#support">Review support</a>
+                )}{" "}
                 · {issue.status} · {when(issue.updated)}
               </p>
             ))}
@@ -187,7 +205,7 @@ export default function Admin({
             </form>
           </section>
           <section className="box">
-            <h2>Support requests</h2>
+            <h2 id="support">Support requests</h2>
             {!admin.messages.length && <p>Inbox clear.</p>}
             {admin.messages.map((m) => (
               <div key={m.id}>

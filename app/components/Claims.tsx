@@ -111,18 +111,42 @@ function Contact({ state: { desk }, act }: Props) {
     <section className="box">
       <span className="eyebrow">
         <ShieldCheck size={16} />
-        Prize contact
+        Email notifications
       </span>
       {desk.email ? (
-        <p>Verified · {desk.email}</p>
-      ) : !desk.enabled ? (
+        <>
+          <p>Verified · {desk.email}</p>
+          <p className="fine">
+            Choose whether to receive rehearsal updates and support reply
+            alerts. Real prize entries require separate transactional messages.
+          </p>
+          <button
+            className="outline"
+            disabled={!desk.mailAvailable && !desk.optedIn}
+            onClick={() =>
+              act(
+                "email-alerts",
+                { enabled: !desk.optedIn },
+                desk.optedIn
+                  ? "Optional emails disabled."
+                  : "Optional emails enabled.",
+              )
+            }
+          >
+            {desk.optedIn
+              ? "Turn off optional emails"
+              : "Turn on optional emails"}
+          </button>
+        </>
+      ) : !desk.mailAvailable ? (
         <p>
           Practice and rehearsal draws use this inbox. No email is required.
         </p>
       ) : (
         <>
           <p>
-            Use an address you control. It will receive claim alerts and be
+            Verify an address you control to opt into rehearsal and support
+            alerts. Verification is optional for practice. Your address will be
             available to the operator during fulfillment. Contact support if you
             need a change.
           </p>

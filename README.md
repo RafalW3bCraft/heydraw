@@ -52,6 +52,8 @@ The admin panel manages campaigns, reviews recent events and replies to private 
 
 The admin checklist reports missing launch settings and delivery incidents. Review [delivery monitoring](docs/FULFILLMENT.md#delivery-monitoring) before configuring prize email. The [isolated PostgreSQL recovery rehearsal](docs/FULFILLMENT.md#isolated-recovery-rehearsal) checks 100 participants, the original result and winner access after restoration.
 
+The [hourly maintenance workflow](.github/workflows/maintenance.yml) processes the free preview independently from the commercial scheduler. See [notification setup and recovery](docs/FULFILLMENT.md#optional-notifications) for sender verification, preferences and the hosted recovery checklist.
+
 ## License
 
 MIT License

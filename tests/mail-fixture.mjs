@@ -16,3 +16,10 @@ globalThis.fetch = async (input, opts) => {
     return new Response(null, { status: 503 });
   return Response.json({ id });
 };
+const withMail = globalThis.fetch;
+globalThis.fetch = async (input, opts) => {
+  const url = typeof input === "string" ? input : input.url || input.href;
+  if (new URL(url).hostname === "token.actions.githubusercontent.com")
+    return Response.json({ keys: [JSON.parse(process.env.LOCAL_JWK)] });
+  return withMail(input, opts);
+};

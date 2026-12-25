@@ -34,7 +34,7 @@ Configure secrets in the hosting provider. Never put keys or codes in a public r
 | PREVIEW_CATALOG | Leave unset on a clean prize database |
 | SUPPORT_EMAIL, SECURE_COOKIES | Reachable support address and secure hosted cookies |
 
-Run authenticated POST /api/maintenance from a private scheduler every five minutes. Supply an Authorization header with the Bearer scheme and MAINTENANCE_KEY. The endpoint closes due draws, sends reminders, expires pending cases and drains up to five messages. It records a heartbeat after processing. Alert on failed calls or a growing queue. After 15 minutes without a heartbeat new prize drafts, publication and entries stop. Ordinary data requests also process deadlines. The scheduler is an external dependency and is not installed by deploying this code.
+Run authenticated POST /api/maintenance from a private scheduler every five minutes. Supply an Authorization header with the Bearer scheme and MAINTENANCE_KEY. The endpoint closes due draws, sends reminders, expires pending cases and drains up to five messages. It records a heartbeat after processing. Alert on failed calls or a growing queue. After 15 minutes without a heartbeat new prize drafts, publication and entries stop. Ordinary data requests also process deadlines. The commercial scheduler remains an external dependency. See the separate free preview schedule below.
 
 After clearance, create one prize draft. Enter sponsor, prize, value such as USD 150, eligibility, delivery terms, a 48–720 hour claim window and approved rules URL. Check the public-facing draft fields, archive terms and commitment before publishing, and monitor the first entry. If issues occur, disable new prize entry, pause affected draws and keep maintenance and email running. Do not deploy a pre-claims build against active award campaigns.
 
@@ -51,7 +51,7 @@ Open Administration and expand Launch checklist. A check for a configured value 
 
 Set RESEND_WEBHOOK_SECRET to the signing secret for a dedicated Resend webhook. Subscribe the HTTPS path /api/mail-events to email.delivered, email.delivery_delayed, email.bounced, email.failed, email.suppressed and email.complained. Use the exact signing secret from the provider's webhook settings. The server verifies the timestamp, message ID, signature and raw body before processing. See [Resend's verification guide](https://resend.com/docs/webhooks/verify-webhooks-requests) and the [Svix signing specification](https://docs.svix.com/receiving/verifying-payloads/how-manual).
 
-- Verify a controlled delivery appears in Prize email outcomes. Only queued claim alerts have a matching notice. Verification codes are excluded. An unmatched provider ID and status can wait for an in-flight send result for up to a day before routine cleanup. Raw delivery payloads are discarded.
+- Verify a controlled delivery appears in Prize email outcomes. Queued claim alerts and optional support updates have matching notices. Verification codes are excluded. An unmatched provider ID and status can wait for an in-flight send result for up to a day before routine cleanup. Raw delivery payloads are discarded.
 - Inspect recent delivery issues and compare with provider records. A delayed event cannot overwrite confirmed delivery. A complaint or bounce takes precedence. Duplicate events do not repeat the inbox warning.
 - New automatic claim mail is held for accounts with recorded bounces, complaints or suppressions. User-requested codes are handled separately. An operator must follow up under the published rules. Do not use the retry control to override a complaint. The existing claim and deadline remain visible in the account.
 - Queue failures represent requests that were never confirmed by the provider. The retry control applies to these failures only. Review delivery and contact disputes before acting. The inbox remains available without outbound email.
@@ -63,3 +63,21 @@ Run `bash tests/recovery.sh` as a non-root user with Node 24, installed project 
 Two application workers submit 100 distinct practice accounts to a rehearsal draw. The script submits the winner's claim, cleanly shuts down the test database and copies the stopped cluster. A separate restored copy must reproduce the exact draw, receipt list, selection proof, claim history and inbox count. The winner must be able to sign in and open the same claim. Temporary files are removed on exit.
 
 This is an offline test of application recovery using synthetic records. Measure the actual hosted backup recovery point and time separately using a clean isolated environment. Do not copy a running database directory or overwrite the live database.
+
+## Free preview schedule
+
+The GitHub Actions workflow in .github/workflows/maintenance.yml targets minute 23 of each hour, with manual dispatch from main. A change to that workflow on main also triggers a deployment check after a short wait. It uses a standard hosted runner only on the original public repository. No checkout or long-lived scheduling key is needed. It obtains a short-lived GitHub identity for the exact Render endpoint. The application checks signature, issuer, audience, expiry, repository ID and name, workflow path, main branch, event type and visibility.
+
+Set HEYDRAW_PREVIEW_CRON to github in Render to opt in. Administration shows the most recent successful preview run. This job closes overdue draws, processes reminders, expires unanswered claims and flushes pending notices. Visiting the site can process due draws sooner. GitHub can delay or drop a run. Review [the workflow history](https://github.com/RafalW3bCraft/heydraw/actions/workflows/maintenance.yml) and keep track of shared Render and Neon quotas. Disable the workflow before switching to paid infrastructure or enabling real prizes.
+
+The preview endpoint records scheduler row 2. Only the independent commercial scheduler records row 1. Hourly preview jobs can never satisfy the 15-minute commercial launch gate.
+
+## Optional notifications
+
+Configure APP_ORIGIN with the Render HTTPS origin, MAIL_FROM with an approved address such as info@heydraw.cv, and RESEND_API_KEY with a sending-only credential scoped to the verified domain. Configure signed delivery events separately. Keep all secrets out of the repository. Verify domain ownership, including mail authentication records in the owner's DNS dashboard, before attempting delivery.
+
+Sign in as a member and open Claims. When the sender is configured, verify an address with a short-lived code and choose Turn on optional emails. Rehearsal claim updates and support replies can now send a short alert without including case notes, tracking numbers or support text. To stop notifications, select Turn off optional emails. This clears unsent optional messages. A provider request already in flight can still arrive. Account verification and real prize messages are separate.
+
+## Hosted recovery check
+
+Use an isolated, time-specific Neon branch within the history window. Compare campaign, entry, account, result, claim, notice, delivery and event counts, result integrity and independent fingerprints for commitments, the receipt roster and selected results. Do not edit or restore over the active database. Keep the temporary copy private and remove it after approval. This verifies recoverability at the requested point. It does not measure a complete application failover or replace a separate backup.

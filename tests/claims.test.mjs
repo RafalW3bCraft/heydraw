@@ -1,3 +1,4 @@
+import { generateKeyPair, exportJWK, SignJWT } from "jose";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
 import { randomBytes, createHmac, randomUUID } from "node:crypto";
@@ -10,6 +11,8 @@ import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import pg from "pg";
 import { DatabaseSync } from "node:sqlite";
+const testKeys = await generateKeyPair("RS256");
+const jwk = await exportJWK(testKeys.publicKey);
 const dir = await mkdtemp(join(tmpdir(), "heydraw-"));
 const file = join(dir, "test.sqlite");
 let db = process.env.HEYDRAW_TEST_PG || "";
@@ -54,6 +57,8 @@ async function launch(port, enabled = false) {
         ADMIN_SETUP_KEY: adminKey,
         PREVIEW_CATALOG: "false",
         LOCAL_INBOX: inbox,
+        LOCAL_JWK: JSON.stringify({ ...jwk, kid: "fixture" }),
+        HEYDRAW_PREVIEW_CRON: "github",
         OPERATOR_EMAIL: "operator@example.invalid",
         RESEND_WEBHOOK_SECRET: "whsec_" + signing.toString("base64"),
         RESEND_API_KEY: "local-fixture",
@@ -323,6 +328,46 @@ test("browser rehearsal from draft through correction, approval, dispatch, dispu
   }
   assert.ok(!JSON.stringify(await api("proof/" + id)).includes("QA002"));
 });
+test("hourly maintenance closes due draws without enabling commercial publication", async () => {
+  const d = await create();
+  await api("enter", member, d);
+  await sql("UPDATE campaigns SET ends=1 WHERE id=?", [d.id]);
+  // Schedule confirmation is recorded separately from the commercial heartbeat.
+  const endpoint = "/api/preview-maintenance";
+  const jwt = await new SignJWT({
+    repository: "RafalW3bCraft/heydraw",
+    repository_id: "1022432911",
+    ref: "refs/heads/main",
+    repository_visibility: "public",
+    event_name: "schedule",
+    workflow_ref:
+      "RafalW3bCraft/heydraw/.github/workflows/maintenance.yml@refs/heads/main",
+  })
+    .setProtectedHeader({ alg: "RS256", kid: "fixture" })
+    .setAudience("https://heydraw.onrender.com" + endpoint)
+    .setIssuer("https://token.actions.githubusercontent.com")
+    .setIssuedAt()
+    .setJti(randomUUID())
+    .setSubject("fixture")
+    .setExpirationTime("4m")
+    .sign(testKeys.privateKey);
+  const run = async () =>
+    fetch(base + endpoint, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + jwt },
+    });
+  const response = await run();
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).mode, "preview");
+  assert.equal((await run()).status, 200);
+  assert.equal(
+    (await sql("SELECT campaign FROM results WHERE campaign=?", [d.id])).length,
+    1,
+  );
+  const ops = (await api("admin", operator)).operations;
+  assert.ok(ops.previewRun);
+  assert.equal((await state()).enabled, false);
+});
 test("one reminder, expiry, immutable selection and decline", async () => {
   const d = await create();
   const [w] = await close(d);
@@ -374,6 +419,47 @@ test("one-time email verification, duplicate address and expired code", async ()
     409,
   );
   assert.equal((await state(other)).email, null);
+});
+test("mobile email verification, optional support alert and unsubscribe", async (t) => {
+  const recipient = await register("alert_tester");
+  await api("email-alerts", recipient, { enabled: true }, 409);
+  const p = await browser.newPage({ viewport: { width: 360, height: 820 } });
+  t.after(() => p.close());
+  p.setDefaultTimeout(12000);
+  await p.goto(base + "/login?next=claims");
+  await p.locator("[name=handle]").fill(recipient.handle);
+  await p.locator("[name=password]").fill(password);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.getByLabel("Email address").fill("receipt@example.invalid");
+  await p.getByRole("button", { name: "Send code", exact: true }).click();
+  await p.getByLabel("Confirmation code").waitFor();
+  const code = (await messages()).at(-1).text.match(/\b\d{6}\b/)[0];
+  await p.getByLabel("Confirmation code").fill(code);
+  await p.getByRole("button", { name: "Verify email", exact: true }).click();
+  await p.getByRole("button", { name: "Turn on optional emails" }).click();
+  await p.getByRole("button", { name: "Turn off optional emails" }).waitFor();
+  const reply = async (title) => {
+    await api("support", recipient, { body: title });
+    const ticket = (await api("admin", operator)).messages.find(
+      (x) => x.body === title,
+    );
+    await api("reply", operator, {
+      id: ticket.id,
+      answer: "Only accessible in app",
+    });
+    await maintain();
+    await delay(300);
+  };
+  await reply("Review my delivery request");
+  const sent = await messages();
+  assert.equal(sent.at(-1).to[0], "receipt@example.invalid");
+  assert.match(sent.at(-1).text, /Support replied/);
+  assert.doesNotMatch(sent.at(-1).text, /Only accessible/);
+  await p.getByRole("button", { name: "Turn off optional emails" }).click();
+  await p.getByRole("button", { name: "Turn on optional emails" }).waitFor();
+  await reply("Second request for support");
+  assert.equal((await messages()).length, sent.length);
+  assert.equal((await state(recipient)).notices.length, 2);
 });
 async function codeFor(u, id, step, version) {
   await api("decision-code", u, { id, step, version });

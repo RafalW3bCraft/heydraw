@@ -1,3 +1,4 @@
+import { previewMaintenance } from "@/lib/scheduler";
 import { timingSafeEqual } from "node:crypto";
 import { receiveDelivery } from "@/lib/delivery";
 import { desk, operations } from "@/lib/claims";
@@ -147,6 +148,8 @@ async function read(req: NextRequest) {
 }
 export async function POST(req: NextRequest) {
   try {
+    if (req.nextUrl.pathname === "/api/preview-maintenance")
+      return send(await previewMaintenance(req.headers.get("authorization")));
     if (req.nextUrl.pathname === "/api/mail-events") {
       await receiveDelivery(req.headers, await raw(req, 65536));
       return send({ ok: true });

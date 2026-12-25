@@ -38,3 +38,7 @@ GET state also returns a desk with status flags, the signed-in user's claim time
 GET admin includes operations with configuration checks, last maintenance time, counts by mail outcome and up to ten recent delivery issues. Only signed-in operators receive these fields. No sender credentials or signing keys are returned.
 
 POST mail-events is an independent Resend callback. It requires a valid signature on the raw application/json body, Svix message ID and timestamp and a configured signing secret. The request size limit is 64 KiB. It does not authenticate through a browser session. See the [delivery runbook](FULFILLMENT.md#delivery-monitoring).
+
+POST email-alerts takes a boolean enabled for the current member. Turning on rehearsal and support emails requires verified contact and a configured provider. GET state exposes desk.optedIn only to the member's own session.
+
+POST preview-maintenance accepts only the configured GitHub Actions identity for the hourly preview job. GET admin reports operations.previewEnabled and operations.previewRun. The preview and commercial heartbeat are independent.

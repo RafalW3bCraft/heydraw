@@ -6,7 +6,7 @@ The current release supports anonymous browsing, member registration, seven-day 
 
 ## Fulfillment release
 
-Private claim processing, operator review, delivery records, in-app alerts, deadlines and disputes are available for rehearsals. Prize-only email verification and action confirmations, retryable notices and a scheduler endpoint are implemented. See [Prize operations](FULFILLMENT.md) for the activation checklist and boundaries.
+Private claim processing, operator review, delivery records, in-app alerts, deadlines and disputes are available for rehearsals. Members can verify email for optional alerts once the provider is configured. Real prize decisions require separate confirmation. The hourly preview schedule is independent of commercial maintenance. See [Prize operations](FULFILLMENT.md) for the activation checklist and boundaries.
 
 ## Before public prize campaigns
 
