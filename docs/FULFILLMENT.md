@@ -28,6 +28,7 @@ Configure secrets in the hosting provider. Never put keys or codes in a public r
 | LEGAL_OPERATOR, PRIZE_MARKET, APPROVED_RULES_VERSION | Reviewed values for new drafts. Changing them stops new entries and publication on incompatible awards. |
 | OPERATOR_EMAIL | Private operator mailbox for high-impact decision codes |
 | MAIL_FROM, RESEND_API_KEY | Verified bare sender address and restricted provider credential |
+| RESEND_WEBHOOK_SECRET | Signing key for the delivery endpoint |
 | MAINTENANCE_KEY | Random scheduler credential with at least 32 characters |
 | REAL_PRIZES_ENABLED | Leave unset until all launch checks pass. Only the literal true enables the gate. |
 | PREVIEW_CATALOG | Leave unset on a clean prize database |
@@ -43,3 +44,22 @@ After clearance, create one prize draft. Enter sponsor, prize, value such as USD
 - Every claim action requires a current password and exact case version. For prize submissions, declines and operator decisions, request the six-digit decision code in the form. Only the latest code for the current action is valid for ten minutes. Initial email ownership is also verified before entry. Delivery updates and case notes are private to the member and operator.
 - Real claim alerts use a persistent queue with a stable provider idempotency key, five automatic attempts, and increasing delays. Check the operator queue and provider logs before retrying failed mail. Codes are immediate and expire. They are never included in the queue. Review stale alerts before manual retries. Inbox activity is authoritative.
 - Escalate missing packages to the sponsor. Verify delivery and complaint evidence independently. Keep sponsor and carrier records outside the application. Do not mark an unresolved case delivered. Reconcile the selection, dispatch, disputes and actual receipt before a sponsor renewal.
+
+## Delivery monitoring
+
+Open Administration and expand Launch checklist. A check for a configured value confirms its presence and format only. Confirm that the organization controls each address and that the sender and delivery events work in a separate approved test before publishing.
+
+Set RESEND_WEBHOOK_SECRET to the signing secret for a dedicated Resend webhook. Subscribe the HTTPS path /api/mail-events to email.delivered, email.delivery_delayed, email.bounced, email.failed, email.suppressed and email.complained. Use the exact signing secret from the provider's webhook settings. The server verifies the timestamp, message ID, signature and raw body before processing. See [Resend's verification guide](https://resend.com/docs/webhooks/verify-webhooks-requests) and the [Svix signing specification](https://docs.svix.com/receiving/verifying-payloads/how-manual).
+
+- Verify a controlled delivery appears in Prize email outcomes. Only queued claim alerts have a matching notice. Verification codes are excluded. An unmatched provider ID and status can wait for an in-flight send result for up to a day before routine cleanup. Raw delivery payloads are discarded.
+- Inspect recent delivery issues and compare with provider records. A delayed event cannot overwrite confirmed delivery. A complaint or bounce takes precedence. Duplicate events do not repeat the inbox warning.
+- New automatic claim mail is held for accounts with recorded bounces, complaints or suppressions. User-requested codes are handled separately. An operator must follow up under the published rules. Do not use the retry control to override a complaint. The existing claim and deadline remain visible in the account.
+- Queue failures represent requests that were never confirmed by the provider. The retry control applies to these failures only. Review delivery and contact disputes before acting. The inbox remains available without outbound email.
+
+## Isolated recovery rehearsal
+
+Run `bash tests/recovery.sh` as a non-root user with Node 24, installed project dependencies, PostgreSQL 18 initdb and pg_ctl on PATH and loopback port 56744 free. The script creates a private local database with a temporary password. It does not load a remote connection string or connect to Neon.
+
+Two application workers submit 100 distinct practice accounts to a rehearsal draw. The script submits the winner's claim, cleanly shuts down the test database and copies the stopped cluster. A separate restored copy must reproduce the exact draw, receipt list, selection proof, claim history and inbox count. The winner must be able to sign in and open the same claim. Temporary files are removed on exit.
+
+This is an offline test of application recovery using synthetic records. Measure the actual hosted backup recovery point and time separately using a clean isolated environment. Do not copy a running database directory or overwrite the live database.

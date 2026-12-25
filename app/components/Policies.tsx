@@ -25,7 +25,7 @@ const pages: Record<string, [string, string][]> = {
     ],
     [
       "Claims and contact details",
-      "Prize campaigns require a unique verified email address. We use Resend for verification codes and transactional claim messages when email is enabled. Codes expire in ten minutes. We store a private claim timeline, review notes, deadlines, dispatch references and decisions. The operator can see the verified address during active prize review and delivery. The sponsor coordinates delivery under the campaign rules. Use non-sensitive references here. Never put identification documents or a postal address in support or claim notes.",
+      "Prize campaigns require a unique verified email address. We use Resend for verification codes and transactional claim messages when email is enabled. Codes expire in ten minutes. For claim alerts, we record the email provider’s message identifier and delivery status so the operator can follow up on problems. We discard the raw delivery report. We store a private claim timeline, review notes, deadlines, dispatch references and decisions. The operator can see the verified address during active prize review and delivery. The sponsor coordinates delivery under the campaign rules. Use non-sensitive references here. Never put identification documents or a postal address in support or claim notes.",
     ],
     [
       "How we use it",

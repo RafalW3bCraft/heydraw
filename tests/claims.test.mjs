@@ -1,6 +1,6 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
+import { randomBytes, createHmac, randomUUID } from "node:crypto";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -20,6 +20,7 @@ const adminKey = randomBytes(32).toString("hex"),
 const base = "http://127.0.0.1:3131";
 let browser, server, operator, member, other;
 const inbox = join(dir, "mail");
+const signing = randomBytes(32);
 const maintenance = randomBytes(32).toString("hex");
 if (db) {
   const client = new pg.Client({ connectionString: db });
@@ -54,6 +55,7 @@ async function launch(port, enabled = false) {
         PREVIEW_CATALOG: "false",
         LOCAL_INBOX: inbox,
         OPERATOR_EMAIL: "operator@example.invalid",
+        RESEND_WEBHOOK_SECRET: "whsec_" + signing.toString("base64"),
         RESEND_API_KEY: "local-fixture",
         MAIL_FROM: "test@example.invalid",
         APP_ORIGIN: "https://example.invalid",
@@ -224,6 +226,10 @@ test("browser rehearsal from draft through correction, approval, dispatch, dispu
   }
   const op = await login(operator, 1280);
   await op.goto(base + "/admin");
+  await op.getByText("Review configuration").click();
+  await op.getByText("Delivery signing key").waitFor();
+  await op.getByText("Prize email outcomes").click();
+  await op.getByText("No tracked claim emails yet.").waitFor();
   await op.getByLabel("Draw type").selectOption("rehearsal");
   for (const name of ["title", "description", "capacity"])
     await op.locator("form [name=" + name + "]").fill(String(draft[name]));
@@ -423,6 +429,12 @@ test(
     await maintain();
     assert.equal((await messages()).at(-1).key, key);
     assert.equal((await state(operator)).queued, 0);
+    const accepted = (await messages()).at(-1);
+    assert.equal(await webhook(accepted.id, "delivered"), 200);
+    assert.equal(
+      (await api("admin", operator)).operations.delivery.delivered,
+      1,
+    );
     const { id } = d;
     assert.equal(
       (await state(operator)).claims.find((x) => x.campaign === id).contact,
@@ -489,3 +501,77 @@ test(
     );
   },
 );
+
+async function webhook(provider, type, valid = true, age = 0) {
+  const body = JSON.stringify({
+    type: "email." + type,
+    data: { email_id: provider },
+  });
+  const id = "msg_" + randomUUID(),
+    time = String(Math.floor(Date.now() / 1000) - age);
+  const sig = createHmac("sha256", valid ? signing : randomBytes(32))
+    .update(id + "." + time + "." + body)
+    .digest("base64");
+  const response = await fetch(base + "/api/mail-events", {
+    method: "POST",
+    body,
+    headers: {
+      "content-type": "application/json",
+      "svix-id": id,
+      "svix-timestamp": time,
+      "svix-signature": "v1," + sig,
+    },
+  });
+  return response.status;
+}
+test("delivery events are authenticated, ordered and private", async () => {
+  const ops = async () => (await api("admin", operator)).operations;
+  assert.equal((await ops()).checks["Delivery signing key"], true);
+  assert.equal((await api("state", member)).operations, undefined);
+  const delivered = (await ops()).delivery.delivered || 0;
+  const provider = randomUUID();
+  assert.equal(await webhook(provider, "delivered", false), 401);
+  assert.equal(await webhook(provider, "bounced", true, 610), 401);
+  assert.equal(await webhook(provider, "delivery_delayed"), 200);
+  assert.equal((await ops()).delivery.delayed, undefined);
+  // Join the delivery callback to a synthetic existing notice without sending mail.
+  const nid = randomUUID();
+  await sql(
+    "INSERT INTO notices(id,member,campaign,message,at_time) SELECT ?,id,(SELECT campaign FROM claims LIMIT 1),'Fixture',1 FROM members WHERE handle='entrant_one'",
+    [nid],
+  );
+  await sql(
+    "UPDATE mail_delivery SET notice=? WHERE provider='" + provider + "'",
+    [nid],
+  );
+  assert.equal((await ops()).delivery.delayed, 1);
+  assert.equal(await webhook(provider, "delivered"), 200);
+  assert.equal(await webhook(provider, "delivery_delayed"), 200);
+  assert.equal((await ops()).delivery.delivered, delivered + 1);
+  const before = (await state(operator)).notices.length;
+  for (const event of ["bounced", "bounced", "delivered", "complained"])
+    assert.equal(await webhook(provider, event), 200);
+  const mailCount = (await messages()).length;
+  await sql(
+    "INSERT INTO notices(id,member,campaign,message,at_time,mail) SELECT ?,id,(SELECT campaign FROM claims LIMIT 1),'Held fixture',2,'queued' FROM members WHERE handle='entrant_one'",
+    [randomUUID()],
+  );
+  await maintain();
+  const report = await ops();
+  assert.equal(report.delivery.held, 1);
+  assert.equal((await messages()).length, mailCount);
+  assert.equal(report.delivery.complained, 1);
+  assert.equal(report.issues.length, 1);
+  assert.equal((await state(operator)).notices.length, before + 1);
+  assert.equal(JSON.stringify(report).includes(provider), false);
+  assert.ok(
+    (await state(member)).notices.some((n) =>
+      n.message.includes("problem with email delivery"),
+    ),
+  );
+  assert.ok(
+    !(await state(other)).notices.some((n) =>
+      n.message.includes("problem with email delivery"),
+    ),
+  );
+});

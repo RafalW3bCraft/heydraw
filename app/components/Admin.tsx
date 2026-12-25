@@ -3,6 +3,87 @@ import { when, form, type State, type AdminData, type Act } from "./common";
 import { CampaignFields } from "./Claims";
 import { awardOf, label } from "@/lib/awards";
 import { themes } from "@/lib/model";
+function Readiness({ data }: { data: AdminData["operations"] }) {
+  const checks = Object.entries(data.checks);
+  const passed = checks.filter(([, ok]) => ok).length;
+  const ready = passed === checks.length;
+  return (
+    <section className="box launch">
+      <div className="row wrap">
+        <span className="eyebrow">Prize operations</span>
+        <span className="tag">
+          {ready ? "Configuration present" : "Prize publishing off"}
+        </span>
+      </div>
+      <h2>Launch checklist</h2>
+      <p>
+        {passed} of {checks.length} technical checks passed. Confirm sponsor
+        inventory, approved rules and a successful delivery test before
+        publishing.
+      </p>
+      <progress
+        aria-label="Launch configuration"
+        value={passed}
+        max={checks.length}
+      />
+      <details>
+        <summary>Review configuration</summary>
+        <ul>
+          {checks.map(([name, ok]) => (
+            <li key={name}>
+              <span>{name}</span>
+              <strong className={ok ? "" : "waiting"}>
+                {ok ? "Ready" : "Pending"}
+              </strong>
+            </li>
+          ))}
+        </ul>
+        <small>
+          {data.lastRun
+            ? "Last maintenance · " + when(data.lastRun)
+            : "No scheduled run recorded. Due draws are processed on visits."}
+        </small>
+      </details>
+      <details open={data.issues.length > 0 || undefined}>
+        <summary>Prize email outcomes</summary>
+        {Object.keys(data.delivery).length ? (
+          <ul>
+            {Object.entries(data.delivery).map(([key, count]) => (
+              <li key={key}>
+                <span>{key}</span>
+                <strong>{count}</strong>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p>No tracked claim emails yet.</p>
+        )}
+        <p className="fine">
+          Accepted means the provider took the message. Delivered means the
+          recipient’s mail server accepted it. Neither confirms that the winner
+          read it.
+        </p>
+        {data.issues.length > 0 && (
+          <>
+            <h3>Recent delivery issues</h3>
+            <p>
+              Check the provider and follow the published support process before
+              sending again.
+            </p>
+            {data.issues.map((issue, i) => (
+              <p key={i}>
+                <Link href={"/claims#case-" + issue.campaign}>
+                  Review claim
+                </Link>{" "}
+                · {issue.status} · {when(issue.updated)}
+              </p>
+            ))}
+          </>
+        )}
+      </details>
+    </section>
+  );
+}
 export default function Admin({
   state,
   admin,
@@ -35,6 +116,7 @@ export default function Admin({
           </div>
         ))}
       </div>
+      <Readiness data={admin.operations} />
       <div className="split">
         <div>
           <section className="box">

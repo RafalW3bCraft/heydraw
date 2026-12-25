@@ -1662,3 +1662,29 @@ details + button {
     font-size: 1.24rem;
   }
 }
+.launch ul {
+  list-style: none;
+  padding: 0;
+  margin: 12px 0;
+}
+.launch li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border-bottom: 1px solid var(--line);
+  padding: 11px 0;
+}
+.launch li strong {
+  color: #26634b;
+  font-size: 0.89rem;
+}
+.launch li .waiting {
+  color: #934624;
+}
+.launch details summary {
+  padding: 10px 0;
+}
+.launch .tag {
+  white-space: normal;
+}

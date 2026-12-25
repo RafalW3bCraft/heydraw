@@ -3,6 +3,7 @@ import { audit, check } from "./auth";
 import { type Query, now, lock } from "./db";
 import { awardOf, phases, type Claim, type Phase, type Award } from "./awards";
 import { rules, type Member } from "./model";
+import { webhookReady } from "./delivery";
 import { mailReady, notify, decisionCode } from "./mail";
 
 const field = z.string().trim().min(3).max(160);
@@ -24,16 +25,42 @@ async function running(q: Query) {
     ).length === 1
   );
 }
+function requirements() {
+  return {
+    "PostgreSQL storage": !!process.env.DATABASE_URL,
+    "Operator, market and rules version": settings().success,
+    "Operator mailbox": z.email().safeParse(process.env.OPERATOR_EMAIL).success,
+    "Sender and website settings": mailReady(),
+    "Delivery signing key": webhookReady(),
+    "Scheduler credential": (process.env.MAINTENANCE_KEY?.length || 0) >= 32,
+    "Real prize switch": process.env.REAL_PRIZES_ENABLED === "true",
+  };
+}
 function enabled() {
-  return (
-    process.env.REAL_PRIZES_ENABLED === "true" &&
-    !!process.env.DATABASE_URL &&
-    !!process.env.MAINTENANCE_KEY &&
-    process.env.MAINTENANCE_KEY.length >= 32 &&
-    z.email().safeParse(process.env.OPERATOR_EMAIL).success &&
-    settings().success &&
-    mailReady()
+  return Object.values(requirements()).every(Boolean);
+}
+export async function operations(q: Query) {
+  const [pulse] = await q<{ checked: number }>(
+    "SELECT checked FROM scheduler WHERE id=1",
   );
+  const rows = await q<{ status: string; n: string | number }>(
+    "SELECT status,COUNT(*) AS n FROM mail_delivery WHERE notice IS NOT NULL GROUP BY status",
+  );
+  const [held] = await q("SELECT count(*) AS n FROM notices WHERE mail='held'");
+  if (Number(held.n)) rows.push({ status: "held", n: Number(held.n) });
+  const issues = await q(
+    "SELECT n.campaign,d.status,d.updated FROM mail_delivery d JOIN notices n ON d.notice=n.id WHERE d.priority>=3 ORDER BY d.updated DESC LIMIT 10",
+  );
+  const checks = {
+    ...requirements(),
+    "Maintenance within 15 minutes": !!pulse && pulse.checked > now() - 900,
+  };
+  return {
+    checks,
+    lastRun: pulse?.checked ?? null,
+    delivery: Object.fromEntries(rows.map((r) => [r.status, Number(r.n)])),
+    issues,
+  };
 }
 export async function available(q: Query, a: Award | null) {
   if (a?.mode !== "prize") return;
@@ -163,6 +190,10 @@ export async function openClaim(
 }
 export async function maintain(q: Query) {
   const time = now();
+  await q(
+    "DELETE FROM mail_delivery WHERE notice IS NULL AND updated<?",
+    time - 86400,
+  );
   await q("DELETE FROM decision_codes WHERE expires<=?", time);
   await q("DELETE FROM contacts WHERE confirmed=0 AND expires<=?", time);
   const due = await q<RecordRow>(

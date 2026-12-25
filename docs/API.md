@@ -34,3 +34,7 @@ GET state also returns a desk with status flags, the signed-in user's claim time
 | POST claim | Send id, step, current password, version and confirmed. Include code for real submissions, declines and operator decisions. Member steps are submit, decline, receive and dispute. Operators use approve, correct, reject, ship, replace and resolve. Provide note for review, correction response and dispute decisions. Provide tracking for dispatch or replacement. Successful writes invalidate stale versions. |
 | POST seen, retry-mail | Mark own inbox read or requeue failed alerts as an administrator. |
 | POST maintenance | Scheduler-only bearer authentication, separate from browser requests. See the [operations guide](FULFILLMENT.md). |
+
+GET admin includes operations with configuration checks, last maintenance time, counts by mail outcome and up to ten recent delivery issues. Only signed-in operators receive these fields. No sender credentials or signing keys are returned.
+
+POST mail-events is an independent Resend callback. It requires a valid signature on the raw application/json body, Svix message ID and timestamp and a configured signing secret. The request size limit is 64 KiB. It does not authenticate through a browser session. See the [delivery runbook](FULFILLMENT.md#delivery-monitoring).

@@ -4,6 +4,7 @@ import {
   createHmac,
   timingSafeEqual,
 } from "node:crypto";
+import { linkDelivery } from "./delivery";
 import { z } from "zod";
 import { check, who, limit } from "./auth";
 import { tx, now, lock, type Query } from "./db";
@@ -36,7 +37,9 @@ async function deliver(email: string, message: string, id: string) {
     redirect: "error",
     cache: "no-store",
   });
-  return response.ok && !!(await response.json()).id;
+  if (!response.ok) return null;
+  const idResult = z.uuid().safeParse((await response.json()).id);
+  return idResult.success ? idResult.data : null;
 }
 const signature = (id: string, email: string, code: string) =>
   createHmac("sha256", process.env.RESEND_API_KEY!)
@@ -150,6 +153,15 @@ export async function flush() {
         now(),
       );
       if (!n) return;
+      // Never automatically send another alert to an address with a bounce or complaint.
+      const [blocked] = await q(
+        "SELECT 1 FROM notices n JOIN mail_delivery d ON d.notice=n.id WHERE n.member=? AND d.status IN ('bounced','complained','suppressed') LIMIT 1",
+        n.member,
+      );
+      if (blocked) {
+        await q("UPDATE notices SET mail='held' WHERE id=?", n.id);
+        return null;
+      }
       const [c] = await q<{ email: string }>(
         "SELECT email FROM contacts WHERE member=? AND confirmed=1",
         n.member,
@@ -161,20 +173,22 @@ export async function flush() {
       );
       return { ...n, email: c?.email };
     });
+    if (row === null) continue;
     if (!row) break;
     const ok =
       row.email &&
-      (await deliver(row.email, row.message, row.id).catch(() => false));
+      (await deliver(row.email, row.message, row.id).catch(() => null));
     if (ok) sent++;
-    await tx((q) =>
-      q(
-        "UPDATE notices SET mail=?,retry_at=? WHERE id=? AND attempts=?",
+    await tx(async (q) => {
+      const updated = await q(
+        "UPDATE notices SET mail=?,retry_at=? WHERE id=? AND attempts=? RETURNING id",
         ok ? "accepted" : row.attempts >= 4 ? "failed" : "queued",
         now() + 60 * 2 ** row.attempts,
         row.id,
         row.attempts + 1,
-      ),
-    );
+      );
+      if (ok && updated.length) await linkDelivery(q, ok, row.id);
+    });
   }
   return sent;
 }

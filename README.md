@@ -50,6 +50,8 @@ The operator can run a full no-prize rehearsal including private claims, review,
 
 The admin panel manages campaigns, reviews recent events and replies to private support requests. Drafts have immutable terms. Cancel an empty campaign with a public reason or pause new entries. Deadlines remain binding. Public proofs are published only for completed draws. Use Download receipt to store an offline copy of your receipt and commitment. After close, use Compare a saved receipt and Verify result to check it in your browser. See [API](docs/API.md) and [release plan](docs/PRODUCT_PLAN.md).
 
+The admin checklist reports missing launch settings and delivery incidents. Review [delivery monitoring](docs/FULFILLMENT.md#delivery-monitoring) before configuring prize email. The [isolated PostgreSQL recovery rehearsal](docs/FULFILLMENT.md#isolated-recovery-rehearsal) checks 100 participants, the original result and winner access after restoration.
+
 ## License
 
 MIT License

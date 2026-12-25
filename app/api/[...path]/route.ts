@@ -1,5 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
-import { desk } from "@/lib/claims";
+import { receiveDelivery } from "@/lib/delivery";
+import { desk, operations } from "@/lib/claims";
 import { contact, flush, mailReady, sendDecision } from "@/lib/mail";
 import { NextRequest, NextResponse, after } from "next/server";
 import { ZodError } from "zod";
@@ -72,7 +73,12 @@ export async function GET(req: NextRequest) {
         const messages = await q(
           "SELECT * FROM messages ORDER BY CASE WHEN answer IS NULL THEN 0 ELSE 1 END,at_time DESC LIMIT 60",
         );
-        return send({ stats, events, messages });
+        return send({
+          stats,
+          events,
+          messages,
+          operations: await operations(q),
+        });
       }
       check(["state", "draws"].includes(path), 404, "Page unavailable.");
       const draws = await list(q, user);
@@ -111,7 +117,7 @@ export async function GET(req: NextRequest) {
     return fail(e);
   }
 }
-async function read(req: NextRequest) {
+async function raw(req: NextRequest, max = 8192) {
   check(
     req.headers.get("content-type")?.split(";")[0] === "application/json",
     415,
@@ -125,10 +131,13 @@ async function read(req: NextRequest) {
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    check(size <= 8192, 413, "Form too large.");
+    check(size <= max, 413, "Form too large.");
     chunks.push(Buffer.from(value));
   }
-  const data = JSON.parse(Buffer.concat(chunks).toString());
+  return Buffer.concat(chunks);
+}
+async function read(req: NextRequest) {
+  const data = JSON.parse((await raw(req)).toString());
   check(
     data && typeof data === "object" && !Array.isArray(data),
     400,
@@ -138,6 +147,10 @@ async function read(req: NextRequest) {
 }
 export async function POST(req: NextRequest) {
   try {
+    if (req.nextUrl.pathname === "/api/mail-events") {
+      await receiveDelivery(req.headers, await raw(req, 65536));
+      return send({ ok: true });
+    }
     if (req.nextUrl.pathname === "/api/maintenance") {
       const key = process.env.MAINTENANCE_KEY || "";
       check(

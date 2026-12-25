@@ -68,5 +68,9 @@ CREATE TABLE IF NOT EXISTS notices(
  mail TEXT NOT NULL DEFAULT 'none', attempts INTEGER NOT NULL DEFAULT 0, retry_at INTEGER NOT NULL DEFAULT 0
 );
 CREATE INDEX IF NOT EXISTS notices_inbox ON notices(member,at_time);
+CREATE TABLE IF NOT EXISTS mail_delivery(
+ provider TEXT PRIMARY KEY,notice TEXT UNIQUE REFERENCES notices(id) ON DELETE CASCADE,
+ status TEXT NOT NULL,priority INTEGER NOT NULL DEFAULT 0,updated INTEGER NOT NULL,alerted INTEGER NOT NULL DEFAULT 0
+);
 CREATE INDEX IF NOT EXISTS notices_due ON notices(mail,retry_at);
 `;
