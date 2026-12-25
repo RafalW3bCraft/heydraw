@@ -338,6 +338,22 @@ export default function Studio({ page }: { page: string }) {
       );
     if (!m && !["explore", "results"].includes(page))
       return <Auth page="login" act={act} />;
+    if (page === "setup" && !state.setupAvailable) {
+      const owner = m?.role === "admin";
+      return (
+        <section className="box narrow">
+          <h1>{owner ? "Administrator active" : "Setup unavailable"}</h1>
+          <p>
+            {owner
+              ? "Your account already manages campaigns and support."
+              : "Operator setup is limited to an unused account during initial configuration."}
+          </p>
+          <Link className="btn" href={owner ? "/admin" : "/profile"}>
+            {owner ? "Open administration" : "Return to profile"}
+          </Link>
+        </section>
+      );
+    }
     if (page === "profile" || page === "setup")
       return <Profile act={act} state={state} setup={page === "setup"} />;
     if (page === "admin")
@@ -449,7 +465,7 @@ export default function Studio({ page }: { page: string }) {
         <div className="foot">
           <Link href="/try">Try a draw</Link>
           {policies.map((p) => (
-            <Link key={p} href={"/" + p}>
+            <Link prefetch={false} key={p} href={"/" + p}>
               {p}
             </Link>
           ))}

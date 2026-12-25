@@ -173,8 +173,12 @@ test("one-time operator enrollment, protected controls and support", async () =>
   operator = await register("operator_test");
   const participant = await register("practice_member");
   await enter((await api("state")).draws.at(-1), participant);
+  assert.equal((await api("state", participant)).setupAvailable, false);
+  assert.equal((await api("state", operator)).setupAvailable, true);
   await api("setup", participant, { current: password, code: adminKey }, 409);
   await api("setup", operator, { current: password, code: adminKey });
+  assert.equal((await api("state", other)).setupAvailable, false);
+  assert.equal(Number((await api("admin", operator)).stats.members), 3);
   await api("setup", other, { current: password, code: adminKey }, 409);
   await enter((await api("state")).draws[0], operator, 403);
   await api("admin", member, null, 403);
@@ -191,6 +195,22 @@ test("one-time operator enrollment, protected controls and support", async () =>
     "Open My entries.",
   );
   assert.equal((await api("state", other)).messages.length, 0);
+});
+test("a discarded draft and its internal reason remain private", async () => {
+  const { id } = await api("create", operator, {
+    title: "Draft only",
+    description: "Private operator draft",
+    capacity: 2,
+    ends: ends(),
+    theme: "Design",
+  });
+  const visible = async (user) =>
+    (await api("state", user)).draws.find((d) => d.id === id);
+  assert.equal(await visible(member), undefined);
+  await api("cancel", operator, { id, reason: "Internal draft check" });
+  assert.equal((await visible(operator)).state, "cancelled");
+  assert.equal(await visible(member), undefined);
+  assert.equal(await visible(null), undefined);
 });
 test("pause, resume, favorites, member receipts and retry after closure", async () => {
   draw = await create("Receipt check");
@@ -564,6 +584,7 @@ test("public, member and operator routes fit small phones, tablets and desktop",
   await login(member);
   await visit("profile");
   await visit("setup");
+  assert.ok(await p.getByText("Setup unavailable").isVisible());
   await visit("entries", "h2");
   await visit("saved", "h2");
   await visit("contact", "textarea");
@@ -574,7 +595,10 @@ test("public, member and operator routes fit small phones, tablets and desktop",
   await p.getByRole("button", { name: "Sign out", exact: true }).click();
   await p.waitForURL(base + "/");
   await login(operator);
+  await visit("setup");
+  assert.ok(await p.getByText("Administrator active").isVisible());
   await visit("admin", "h1");
+  await p.getByText("Result acknowledged", { exact: true }).first().waitFor();
   await p
     .getByLabel("Reply", { exact: true })
     .first()

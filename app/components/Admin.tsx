@@ -127,12 +127,22 @@ export default function Admin({
             <article key={d.id}>
               <hr />
               <div className="row">
-                <Link href={"/draw/" + d.id}>{d.title}</Link>
+                <Link prefetch={false} href={"/draw/" + d.id}>
+                  {d.title}
+                </Link>
                 <span className="tag">{d.state}</span>
               </div>
               <p>
                 {d.count} / {d.capacity} · {when(d.ends)}
               </p>
+              {d.state === "closed" && (
+                <p className="fine">
+                  {d.acknowledged
+                    ? "Result acknowledged"
+                    : "Awaiting winner acknowledgement"}
+                </p>
+              )}
+              {d.state === "cancelled" && <p className="fine">{d.reason}</p>}
               {!d.closed && (
                 <>
                   <button
@@ -159,7 +169,9 @@ export default function Admin({
                         }
                       >
                         <label>
-                          Public reason
+                          {d.state === "draft"
+                            ? "Internal reason"
+                            : "Public reason"}
                           <input
                             name="reason"
                             minLength={4}

@@ -50,7 +50,7 @@ export async function GET(req: NextRequest) {
       if (path === "admin") {
         check(user?.role === "admin", 403, "Admin access required.");
         const [stats] = await q(
-          "SELECT (SELECT count(*) FROM members) AS members,(SELECT count(*) FROM tickets) AS tickets,(SELECT count(*) FROM results) AS results",
+          "SELECT (SELECT count(*) FROM members WHERE role='member') AS members,(SELECT count(*) FROM tickets) AS tickets,(SELECT count(*) FROM results) AS results",
         );
         const events = await q(
           "SELECT actor,action,subject,at_time FROM events ORDER BY at_time DESC LIMIT 60",
@@ -77,8 +77,14 @@ export async function GET(req: NextRequest) {
             now(),
           )
         : [];
+      const setupAvailable =
+        user?.role === "member" &&
+        (process.env.ADMIN_SETUP_KEY?.length ?? 0) >= 32 &&
+        !draws.some((d) => d.mine) &&
+        (await q("SELECT id FROM setup WHERE id='admin'")).length === 0;
       return send({
         draws,
+        setupAvailable,
         user,
         messages,
         sessions,

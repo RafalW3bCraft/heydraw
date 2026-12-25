@@ -35,6 +35,7 @@ CREATE TABLE IF NOT EXISTS events(
  id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL,
  subject TEXT NOT NULL, at_time INTEGER NOT NULL
 );
+CREATE INDEX IF NOT EXISTS events_subject_action ON events(subject,action);
 CREATE TABLE IF NOT EXISTS messages(
  id TEXT PRIMARY KEY, member TEXT REFERENCES members(id) ON DELETE CASCADE,
  body TEXT NOT NULL, at_time INTEGER NOT NULL, answer TEXT

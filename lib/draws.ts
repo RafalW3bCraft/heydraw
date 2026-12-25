@@ -131,7 +131,9 @@ export async function list(q: Query, m: Member | null) {
  FROM campaigns c LEFT JOIN results r ON r.campaign=c.id
  LEFT JOIN tickets t ON t.campaign=c.id AND t.member=?
  LEFT JOIN favorites f ON f.campaign=c.id AND f.member=?
- WHERE c.state<>'draft' OR ?=1 ORDER BY c.ends,c.id`,
+ WHERE ?=1 OR (c.state<>'draft' AND (c.state<>'cancelled' OR EXISTS (
+   SELECT 1 FROM events e WHERE e.subject=c.id AND e.action IN ('publish','Preview opened')
+ ))) ORDER BY c.ends,c.id`,
     m?.id ?? null,
     m?.id ?? null,
     m?.role === "admin" ? 1 : 0,

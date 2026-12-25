@@ -20,6 +20,7 @@ export type State = {
   messages: TicketMessage[];
   sessions: { current: number; started: number; expires: number }[];
   temporary: boolean;
+  setupAvailable: boolean;
   support: string | null;
 };
 export type AdminData = {
@@ -34,14 +35,26 @@ export type Act = (
   message?: string,
 ) => Promise<boolean>;
 export async function request<T>(action: string, body?: Data): Promise<T> {
-  const res = await fetch("/api/" + action, {
-    method: body ? "POST" : "GET",
-    headers: { "Content-Type": "application/json", "X-Heydraw": "1" },
-    body: body ? JSON.stringify(body) : undefined,
-    cache: "no-store",
-    signal: AbortSignal.timeout(25000),
-  });
-  const result = await res.json();
+  let res: Response;
+  let result;
+  try {
+    res = await fetch("/api/" + action, {
+      method: body ? "POST" : "GET",
+      headers: { "Content-Type": "application/json", "X-Heydraw": "1" },
+      body: body ? JSON.stringify(body) : undefined,
+      cache: "no-store",
+      signal: AbortSignal.timeout(25000),
+    });
+    result = await res.json();
+  } catch {
+    if (body)
+      throw Error(
+        "Connection interrupted. Check whether your change was saved before trying again.",
+      );
+    throw Error(
+      "Unable to refresh Heydraw. Check your connection and select Refresh.",
+    );
+  }
   if (!res.ok) throw Error(result.error || "Please try again.");
   return result;
 }
