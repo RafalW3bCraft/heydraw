@@ -1,0 +1,194 @@
+import Link from "next/link";
+import { when, form, type State, type AdminData, type Act } from "./common";
+import { themes } from "@/lib/model";
+export default function Admin({
+  state,
+  admin,
+  act,
+}: {
+  state: State;
+  admin: AdminData;
+  act: Act;
+}) {
+  return (
+    <>
+      <span className="eyebrow">Operator workspace</span>
+      <h1>Administration</h1>
+      <div className="row stats">
+        {Object.entries(admin.stats).map(([k, v]) => (
+          <div className="box" key={k}>
+            <small>{k}</small>
+            <h2>{v}</h2>
+          </div>
+        ))}
+      </div>
+      <div className="split">
+        <div>
+          <section className="box">
+            <h2>New practice draw</h2>
+            <p>
+              Review the details before publishing. Terms are locked when you
+              create a draft.
+            </p>
+            <form
+              onSubmit={async (e) => {
+                const f = e.currentTarget,
+                  b = form(e);
+                if (
+                  await act(
+                    "create",
+                    {
+                      ...b,
+                      capacity: Number(b.capacity),
+                      ends: Math.floor(
+                        new Date(String(b.ends)).getTime() / 1000,
+                      ),
+                    },
+                    "Draft created.",
+                  )
+                )
+                  f.reset();
+              }}
+            >
+              <label>
+                Draw title
+                <input name="title" required minLength={3} maxLength={64} />
+              </label>
+              <label>
+                Description
+                <textarea
+                  name="description"
+                  required
+                  minLength={6}
+                  maxLength={180}
+                />
+              </label>
+              <label>
+                Illustration
+                <select name="theme">
+                  {themes.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
+              <label>
+                Capacity
+                <input
+                  name="capacity"
+                  type="number"
+                  min={2}
+                  max={10000}
+                  required
+                />
+              </label>
+              <label>
+                Deadline in local time
+                <input name="ends" type="datetime-local" required />
+              </label>
+              <small>From two minutes to 90 days ahead. No real prizes.</small>
+              <button>Create draft</button>
+            </form>
+          </section>
+          <section className="box">
+            <h2>Support requests</h2>
+            {!admin.messages.length && <p>Inbox clear.</p>}
+            {admin.messages.map((m) => (
+              <div key={m.id}>
+                <hr />
+                <small>{when(m.at_time)}</small>
+                <p>{m.body}</p>
+                {m.answer ? (
+                  <p>{m.answer}</p>
+                ) : (
+                  <form
+                    onSubmit={(e) =>
+                      act("reply", { ...form(e), id: m.id }, "Reply sent.")
+                    }
+                  >
+                    <label>
+                      Reply
+                      <textarea
+                        name="answer"
+                        required
+                        minLength={2}
+                        maxLength={1000}
+                      />
+                    </label>
+                    <button>Send reply</button>
+                  </form>
+                )}
+              </div>
+            ))}
+          </section>
+        </div>
+        <section className="box">
+          <h2>Campaigns</h2>
+          {state.draws.map((d) => (
+            <article key={d.id}>
+              <hr />
+              <div className="row">
+                <Link href={"/draw/" + d.id}>{d.title}</Link>
+                <span className="tag">{d.state}</span>
+              </div>
+              <p>
+                {d.count} / {d.capacity} · {when(d.ends)}
+              </p>
+              {!d.closed && (
+                <>
+                  <button
+                    onClick={() =>
+                      act(
+                        d.state === "open" ? "pause" : "publish",
+                        { id: d.id },
+                        "Campaign updated.",
+                      )
+                    }
+                  >
+                    {d.state === "open"
+                      ? "Pause"
+                      : d.state === "paused"
+                        ? "Resume"
+                        : "Publish"}
+                  </button>
+                  {!d.count && (
+                    <details>
+                      <summary>Cancel empty campaign</summary>
+                      <form
+                        onSubmit={(e) =>
+                          act("cancel", { ...form(e), id: d.id }, "Cancelled.")
+                        }
+                      >
+                        <label>
+                          Public reason
+                          <input
+                            name="reason"
+                            minLength={4}
+                            maxLength={160}
+                            required
+                          />
+                        </label>
+                        <button className="danger">Confirm cancellation</button>
+                      </form>
+                    </details>
+                  )}
+                </>
+              )}
+            </article>
+          ))}
+        </section>
+      </div>
+      <section className="box">
+        <h2>Recent audit events</h2>
+        {admin.events.map((a, i) => (
+          <p key={i}>
+            {when(a.at_time)} · {a.action}
+            <br />
+            <small>
+              {a.actor.slice(0, 12)} → {a.subject}
+            </small>
+          </p>
+        ))}
+      </section>
+    </>
+  );
+}

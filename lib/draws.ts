@@ -1,274 +1,284 @@
-import { randomInt } from 'node:crypto';
-import { mkdirSync } from 'node:fs';
-import { dirname, join } from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import type { Draw } from './draw-types';
+import { randomBytes, randomUUID } from "node:crypto";
+import { z } from "zod";
+import { now, lock, tx, type Query } from "./db";
+import { audit, check, Problem, who } from "./auth";
+import { commit, pick, type Terms, type Campaign } from "./proof";
+import { rules, themes, type Member } from "./model";
 
-export class DrawError extends Error {
-  constructor(
-    message: string,
-    public readonly status: number,
-  ) {
-    super(message);
-    this.name = 'DrawError';
-  }
+type Row = Terms & { secret: string; commitment: string; state: string };
+const spec = z.object({
+  title: z.string().trim().min(3).max(64),
+  description: z.string().trim().min(6).max(180),
+  capacity: z.number().int().min(2).max(10000),
+  theme: z.enum(themes),
+  ends: z
+    .number()
+    .int()
+    .refine((t) => t > now() + 60 && t <= now() + 86400 * 90),
+});
+async function create(
+  q: Query,
+  actor: string,
+  input: z.infer<typeof spec>,
+  sample = false,
+) {
+  const d = { ...input, id: randomUUID(), rules };
+  const seed = randomBytes(32).toString("hex");
+  await q(
+    "INSERT INTO campaigns(id,title,description,theme,capacity,ends,state,secret,commitment,created,rules) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
+    d.id,
+    d.title,
+    d.description,
+    d.theme,
+    d.capacity,
+    d.ends,
+    sample ? "open" : "draft",
+    seed,
+    await commit(d, seed),
+    now(),
+    rules,
+  );
+  await audit(q, actor, sample ? "Preview opened" : "Draft created", d.id);
+  return d.id;
 }
-
-type DrawRow = {
-  id: string;
-  product: string;
-  subtitle: string;
-  category: Draw['category'];
-  value: number;
-  image: string;
-  capacity: number;
-  status: Draw['status'];
-  winner: string | null;
-  entries: number;
-};
-
-const databasePath = process.env.DRAW_DATABASE_PATH || join(process.cwd(), 'data', 'drawai.sqlite');
-mkdirSync(dirname(databasePath), { recursive: true });
-const database = new DatabaseSync(databasePath);
-
-database.exec(`
-  PRAGMA foreign_keys = ON;
-  PRAGMA journal_mode = WAL;
-
-  CREATE TABLE IF NOT EXISTS draws (
-    id TEXT PRIMARY KEY,
-    product TEXT NOT NULL,
-    subtitle TEXT NOT NULL,
-    category TEXT NOT NULL,
-    value INTEGER NOT NULL,
-    image TEXT NOT NULL,
-    capacity INTEGER NOT NULL CHECK (capacity > 0),
-    status TEXT NOT NULL CHECK (status IN ('open', 'completed')),
-    winner_entry_id INTEGER
-  );
-
-  CREATE TABLE IF NOT EXISTS entries (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    draw_id TEXT NOT NULL REFERENCES draws(id),
-    participant_key TEXT NOT NULL,
-    display_name TEXT NOT NULL,
-    created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
-    UNIQUE (draw_id, participant_key)
-  );
-`);
-
-type SeedDraw = Omit<Draw, 'entries' | 'winner'> & {
-  entries: number;
-  winner?: string;
-};
-
-const seedDraws: SeedDraw[] = [
-  {
-    id: 'iphone-16-pro',
-    product: 'iPhone 16 Pro',
-    subtitle: 'Titanium. So much more.',
-    category: 'Tech',
-    value: 999,
-    image:
-      'https://images.unsplash.com/photo-1592750475338-74b7b21085ab?auto=format&fit=crop&w=1200&q=85',
-    capacity: 120,
-    entries: 86,
-    status: 'open',
-  },
-  {
-    id: 'sony-wh1000xm5',
-    product: 'Sony WH-1000XM5',
-    subtitle: 'Silence the noise. Feel everything.',
-    category: 'Tech',
-    value: 399,
-    image:
-      'https://images.unsplash.com/photo-1546435770-a3e426bf472b?auto=format&fit=crop&w=1200&q=85',
-    capacity: 200,
-    entries: 154,
-    status: 'open',
-  },
-  {
-    id: 'dyson-airwrap',
-    product: 'Dyson Airwrap',
-    subtitle: 'A better hair day starts here.',
-    category: 'Lifestyle',
-    value: 599,
-    image:
-      'https://images.unsplash.com/photo-1522335789203-aabd1fc54bc9?auto=format&fit=crop&w=1200&q=85',
-    capacity: 80,
-    entries: 48,
-    status: 'open',
-  },
-  {
-    id: 'breville-barista',
-    product: 'Breville Barista Express',
-    subtitle: 'Your favorite café, at home.',
-    category: 'Home',
-    value: 699,
-    image:
-      'https://images.unsplash.com/photo-1517668808822-9ebb02f2a0e6?auto=format&fit=crop&w=1200&q=85',
-    capacity: 60,
-    entries: 20,
-    status: 'open',
-  },
-  {
-    id: 'instax-mini-evo',
-    product: 'Fujifilm Instax Mini Evo',
-    subtitle: 'Little moments, made forever.',
-    category: 'Lifestyle',
-    value: 199,
-    image:
-      'https://images.unsplash.com/photo-1516035069371-29a1b244cc32?auto=format&fit=crop&w=1200&q=85',
-    capacity: 50,
-    entries: 50,
-    status: 'completed',
-    winner: 'Sample member 050',
-  },
-];
-
-function seedDatabase() {
-  database.exec('BEGIN IMMEDIATE');
-  try {
-    const existing = database.prepare('SELECT COUNT(*) AS count FROM draws').get() as {
-      count: number;
-    };
-    if (existing.count > 0) {
-      database.exec('COMMIT');
-      return;
-    }
-
-    const insertDraw = database.prepare(`
-      INSERT INTO draws
-        (id, product, subtitle, category, value, image, capacity, status)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `);
-    const insertEntry = database.prepare(`
-      INSERT INTO entries (draw_id, participant_key, display_name)
-      VALUES (?, ?, ?)
-    `);
-
-    for (const draw of seedDraws) {
-      insertDraw.run(
-        draw.id,
-        draw.product,
-        draw.subtitle,
-        draw.category,
-        draw.value,
-        draw.image,
-        draw.capacity,
-        draw.status,
+let boot: Promise<void> | undefined;
+export async function prepare() {
+  await (boot ??= tx(async (q) => {
+    if (process.env.PREVIEW_CATALOG !== "true") return;
+    const [newStore] = await q(
+      "INSERT INTO setup VALUES('catalog') ON CONFLICT DO NOTHING RETURNING id",
+    );
+    if (!newStore) return;
+    const products = [
+      [
+        "Studio headphones",
+        "Explore a private listening session with our wireless headphone preview.",
+      ],
+      ["Pocket camera", "Try the draw for a pocket-sized instant camera."],
+      ["Weekend pack", "A lightweight day pack for the next trip out of town."],
+      ["Desk lamp", "A warm reading light with an adjustable arm."],
+    ];
+    for (let i = 0; i < products.length; i++) {
+      await create(
+        q,
+        "system",
+        {
+          title: products[i][0],
+          description: products[i][1],
+          theme: themes[i],
+          capacity: [24, 12, 16, 8][i],
+          ends: now() + 86400 * (14 + i * 3),
+        },
+        true,
       );
-
-      for (let index = 0; index < draw.entries; index += 1) {
-        insertEntry.run(
-          draw.id,
-          `sample-${draw.id}-${index + 1}`,
-          draw.winner && index === draw.entries - 1
-            ? draw.winner
-            : `Sample member ${String(index + 1).padStart(3, '0')}`,
+    }
+  }).catch((e) => {
+    boot = undefined;
+    throw e;
+  }));
+  await tx(async (q) => {
+    const due = await q<Row>(
+      "SELECT * FROM campaigns WHERE ends<=? AND state IN ('open','paused') ORDER BY id" +
+        lock,
+      now(),
+    );
+    for (const d of due) await finish(q, d, "Deadline reached");
+  });
+}
+async function receipts(q: Query, id: string) {
+  return (
+    await q<{ receipt: string }>(
+      "SELECT receipt FROM tickets WHERE campaign=?",
+      id,
+    )
+  )
+    .map((r) => r.receipt)
+    .sort();
+}
+// Caller holds the campaign lock. The result and the final ticket commit together.
+async function finish(q: Query, d: Row, reason: string) {
+  const list = await receipts(q, d.id);
+  if (list.length) {
+    const { roster, position } = await pick(d.commitment, d.secret, list);
+    await q(
+      "INSERT INTO results(campaign,receipt,roster,position) VALUES(?,?,?,?)",
+      d.id,
+      list[position],
+      roster,
+      position,
+    );
+  }
+  await q(
+    "UPDATE campaigns SET state=?,closed=?,reason=? WHERE id=?",
+    list.length ? "closed" : "cancelled",
+    now(),
+    list.length ? reason : "No entries",
+    d.id,
+  );
+  await audit(
+    q,
+    "system",
+    list.length ? "Result recorded" : "No entries",
+    d.id,
+  );
+}
+export async function list(q: Query, m: Member | null) {
+  return q<Campaign>(
+    `SELECT c.id,c.title,c.description,c.theme,c.capacity,c.ends,c.commitment,c.state,c.closed,c.reason,c.rules,
+ (SELECT count(*) FROM tickets WHERE campaign=c.id) AS count,
+ t.receipt AS mine,r.receipt AS winner,r.acknowledged,
+ CASE WHEN f.member IS NULL THEN 0 ELSE 1 END AS favorite
+ FROM campaigns c LEFT JOIN results r ON r.campaign=c.id
+ LEFT JOIN tickets t ON t.campaign=c.id AND t.member=?
+ LEFT JOIN favorites f ON f.campaign=c.id AND f.member=?
+ WHERE c.state<>'draft' OR ?=1 ORDER BY c.ends,c.id`,
+    m?.id ?? null,
+    m?.id ?? null,
+    m?.role === "admin" ? 1 : 0,
+  ).then((rows) => rows.map((r) => ({ ...r, count: Number(r.count) })));
+}
+export async function proof(q: Query, id: string) {
+  const [data] = await q(
+    "SELECT c.secret,r.roster,r.position FROM campaigns c JOIN results r ON r.campaign=c.id WHERE c.id=? AND c.state='closed'",
+    id,
+  );
+  check(data, 404, "No published proof yet.");
+  return { ...data, receipts: await receipts(q, id) };
+}
+export async function change(
+  action: string,
+  b: Record<string, unknown>,
+  session: string,
+) {
+  return tx(async (q) => {
+    const m = await who(q, session, true);
+    check(m, 401, "Sign in before continuing.");
+    if (action === "support") {
+      const body = z.string().trim().min(8).max(1000).parse(b.body);
+      await q(
+        "INSERT INTO messages(id,member,body,at_time) VALUES(?,?,?,?)",
+        randomUUID(),
+        m.id,
+        body,
+        now(),
+      );
+      return {};
+    }
+    if (!["enter", "favorite", "acknowledge"].includes(action))
+      check(m.role === "admin", 403, "Admin access required.");
+    if (action === "create")
+      return { id: await create(q, m.id, spec.parse(b)) };
+    const id = z.string().uuid().parse(b.id);
+    if (action === "reply") {
+      const [msg] = await q(
+        "UPDATE messages SET answer=? WHERE id=? RETURNING id",
+        z.string().trim().min(2).max(1000).parse(b.answer),
+        id,
+      );
+      check(msg, 404, "Request unavailable.");
+      await audit(q, m.id, "Support reply", id);
+      return {};
+    }
+    const [d] = await q<Row>("SELECT * FROM campaigns WHERE id=?" + lock, id);
+    check(
+      d && (d.state !== "draft" || m.role === "admin"),
+      404,
+      "Draw unavailable.",
+    );
+    if (action === "favorite") {
+      if (z.boolean().parse(b.saved))
+        await q(
+          "INSERT INTO favorites VALUES(?,?) ON CONFLICT DO NOTHING",
+          m.id,
+          id,
         );
-      }
-
-      if (draw.winner) {
-        const winnerEntry = database
-          .prepare('SELECT id FROM entries WHERE draw_id = ? AND display_name = ?')
-          .get(draw.id, draw.winner) as { id: number };
-        database
-          .prepare('UPDATE draws SET winner_entry_id = ? WHERE id = ?')
-          .run(winnerEntry.id, draw.id);
-      }
+      else
+        await q(
+          "DELETE FROM favorites WHERE member=? AND campaign=?",
+          m.id,
+          id,
+        );
+      return {};
     }
-
-    database.exec('COMMIT');
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
-}
-
-seedDatabase();
-
-const drawSelect = `
-  SELECT d.id, d.product, d.subtitle, d.category, d.value, d.image,
-         d.capacity, d.status, e.display_name AS winner,
-         COUNT(all_entries.id) AS entries
-  FROM draws d
-  LEFT JOIN entries all_entries ON all_entries.draw_id = d.id
-  LEFT JOIN entries e ON e.id = d.winner_entry_id
-`;
-
-function toDraw(row: DrawRow): Draw {
-  return {
-    id: row.id,
-    product: row.product,
-    subtitle: row.subtitle,
-    category: row.category,
-    value: row.value,
-    image: row.image,
-    capacity: row.capacity,
-    entries: row.entries,
-    status: row.status,
-    winner: row.winner,
-  };
-}
-
-export function listDraws(): Draw[] {
-  const rows = database
-    .prepare(`${drawSelect} GROUP BY d.id ORDER BY CASE d.status WHEN 'open' THEN 0 ELSE 1 END, d.id`)
-    .all() as unknown as DrawRow[];
-  return rows.map(toDraw);
-}
-
-export function joinDraw(id: string, displayName: string): Draw {
-  const participantKey = displayName.trim().toLocaleLowerCase('en-US');
-  database.exec('BEGIN IMMEDIATE');
-
-  try {
-    const draw = database.prepare('SELECT capacity, status FROM draws WHERE id = ?').get(id) as
-      | { capacity: number; status: Draw['status'] }
-      | undefined;
-
-    if (!draw) throw new DrawError('We could not find that draw.', 404);
-    if (draw.status !== 'open') throw new DrawError('This draw has already closed.', 409);
-
-    const alreadyEntered = database
-      .prepare('SELECT 1 FROM entries WHERE draw_id = ? AND participant_key = ?')
-      .get(id, participantKey);
-    if (alreadyEntered) {
-      throw new DrawError('You have already joined this draw.', 409);
+    const [ticket] = await q<{ receipt: string }>(
+      "SELECT receipt FROM tickets WHERE campaign=? AND member=?",
+      id,
+      m.id,
+    );
+    if (action === "acknowledge") {
+      const [result] = await q(
+        "UPDATE results SET acknowledged=? WHERE campaign=? AND receipt=? AND acknowledged IS NULL RETURNING campaign",
+        now(),
+        id,
+        ticket?.receipt ?? null,
+      );
+      check(result, 409, "There is no pending result to acknowledge.");
+      return {};
     }
-
-    const currentEntries = database
-      .prepare('SELECT COUNT(*) AS count FROM entries WHERE draw_id = ?')
-      .get(id) as { count: number };
-
-    if (currentEntries.count >= draw.capacity) {
-      throw new DrawError('This draw has reached capacity.', 409);
+    if (action === "enter") {
+      if (ticket) return ticket;
+      check(m.role === "member", 403, "Administrator accounts cannot enter.");
+      check(
+        d.state === "open" && now() < d.ends,
+        409,
+        "This draw is no longer open.",
+      );
+      check(
+        b.accepted === true && b.commitment === d.commitment,
+        409,
+        "Review the current draw rules before entering.",
+      );
+      const [{ n }] = await q<{ n: number }>(
+        "SELECT count(*) AS n FROM tickets WHERE campaign=?",
+        id,
+      );
+      check(Number(n) < d.capacity, 409, "This draw is full.");
+      const receipt = randomBytes(16).toString("hex");
+      await q(
+        "INSERT INTO tickets VALUES(?,?,?,?,?)",
+        id,
+        m.id,
+        receipt,
+        now(),
+        d.rules,
+      );
+      if (Number(n) + 1 === d.capacity) await finish(q, d, "Capacity reached");
+      return { receipt };
     }
-
-    database
-      .prepare('INSERT INTO entries (draw_id, participant_key, display_name) VALUES (?, ?, ?)')
-      .run(id, participantKey, displayName.trim());
-
-    if (currentEntries.count + 1 === draw.capacity) {
-      const entries = database
-        .prepare('SELECT id FROM entries WHERE draw_id = ? ORDER BY id')
-        .all(id) as { id: number }[];
-      const winner = entries[randomInt(entries.length)];
-      database
-        .prepare(`
-          UPDATE draws
-          SET status = 'completed', winner_entry_id = ?
-          WHERE id = ? AND status = 'open'
-        `)
-        .run(winner.id, id);
-    }
-
-    const row = database.prepare(`${drawSelect} WHERE d.id = ? GROUP BY d.id`).get(id) as DrawRow;
-    database.exec('COMMIT');
-    return toDraw(row);
-  } catch (error) {
-    database.exec('ROLLBACK');
-    throw error;
-  }
+    check(
+      ["draft", "paused", "open"].includes(d.state),
+      409,
+      "A final result cannot be changed.",
+    );
+    if (action === "cancel") {
+      check(
+        !(await q("SELECT receipt FROM tickets WHERE campaign=? LIMIT 1", id))
+          .length,
+        409,
+        "Draws with entries must reach a result.",
+      );
+      await q(
+        "UPDATE campaigns SET state='cancelled',closed=?,reason=? WHERE id=?",
+        now(),
+        z.string().trim().min(4).max(160).parse(b.reason),
+        id,
+      );
+    } else if (action === "pause" || action === "publish") {
+      check(
+        d.ends > now() &&
+          (action === "pause"
+            ? d.state === "open"
+            : ["draft", "paused"].includes(d.state)),
+        409,
+        "That change is unavailable.",
+      );
+      await q(
+        "UPDATE campaigns SET state=? WHERE id=?",
+        action === "pause" ? "paused" : "open",
+        id,
+      );
+    } else throw new Problem(404, "Unknown action.");
+    await audit(q, m.id, action, id);
+    return {};
+  });
 }

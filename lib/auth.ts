@@ -1,0 +1,275 @@
+import {
+  randomBytes,
+  scrypt,
+  timingSafeEqual,
+  createHash,
+  randomUUID,
+} from "node:crypto";
+import { z } from "zod";
+import { tx, now, lock, type Query } from "./db";
+import { rules, type Member } from "./model";
+
+export class Problem extends Error {
+  constructor(
+    public status: number,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+export function check(
+  ok: unknown,
+  status: number,
+  message: string,
+): asserts ok {
+  if (!ok) throw new Problem(status, message);
+}
+export const digest = (s: string) =>
+  createHash("sha256").update(s).digest("hex");
+const token = () => randomBytes(32).toString("base64url");
+const equal = (a: string, b: string) =>
+  timingSafeEqual(Buffer.from(digest(a)), Buffer.from(digest(b)));
+const password = z.string().min(12).max(128);
+const handle = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^[a-z][a-z0-9_]{2,29}$/);
+const nickname = z.string().trim().min(2).max(36);
+const credentials = z.object({ handle, password });
+type Saved = Member & { pass: string; recovery: string };
+export const ttl = 7 * 86400;
+
+// Bound memory use during bursts on small instances. No database locks during scrypt.
+let active = 0;
+async function derive(p: string, salt = randomBytes(16).toString("hex")) {
+  check(active < 2, 429, "Busy signing people in. Please retry shortly.");
+  active++;
+  try {
+    const key = await new Promise<Buffer>((resolve, reject) =>
+      scrypt(
+        p,
+        salt,
+        64,
+        { N: 32768, r: 8, p: 3, maxmem: 64 * 1024 * 1024 },
+        (e, key) => (e ? reject(e) : resolve(key)),
+      ),
+    );
+    return salt + "." + key.toString("hex");
+  } finally {
+    active--;
+  }
+}
+export async function limit(key: string, max: number, seconds = 600) {
+  const count = await tx(async (q) => {
+    const t = now();
+    await q("DELETE FROM limits WHERE until_at<=?", t);
+    const [r] = await q<{ hits: number }>(
+      "INSERT INTO limits(bucket,hits,until_at) VALUES(?,1,?) ON CONFLICT(bucket) DO UPDATE SET hits=limits.hits+1 RETURNING hits",
+      digest(key),
+      t + seconds,
+    );
+    return r.hits;
+  });
+  check(count <= max, 429, "Please wait before trying again.");
+}
+export async function audit(
+  q: Query,
+  actor: string,
+  action: string,
+  subject: string,
+) {
+  await q(
+    "INSERT INTO events VALUES(?,?,?,?,?)",
+    randomUUID(),
+    actor,
+    action,
+    subject,
+    now(),
+  );
+}
+export async function who(q: Query, session: string, writing = false) {
+  if (!session) return null;
+  const [m] = await q<Member>(
+    "SELECT m.id,m.handle,m.nickname,m.role,m.joined,m.alerts FROM sessions s JOIN members m ON s.member=m.id WHERE s.digest=? AND s.expires>?" +
+      (writing && lock ? " FOR UPDATE OF m" : ""),
+    digest(session),
+    now(),
+  );
+  if (m && writing && lock) {
+    const [valid] = await q(
+      "SELECT digest FROM sessions WHERE digest=? AND expires>?",
+      digest(session),
+      now(),
+    );
+    if (!valid) return null;
+  }
+  return m ?? null;
+}
+async function issue(q: Query, id: string, old: string) {
+  const key = token();
+  await q(
+    "DELETE FROM sessions WHERE expires<=? OR digest=?",
+    now(),
+    digest(old),
+  );
+  await q(
+    "INSERT INTO sessions VALUES(?,?,?,?)",
+    digest(key),
+    id,
+    now(),
+    now() + ttl,
+  );
+  return key;
+}
+export async function auth(
+  action: string,
+  body: Record<string, unknown>,
+  session: string,
+) {
+  if (action === "logout") {
+    await tx((q) => q("DELETE FROM sessions WHERE digest=?", digest(session)));
+    return { key: "" };
+  }
+  if (action === "register") {
+    const b = credentials
+      .extend({ nickname, accepted: z.literal(true) })
+      .parse(body);
+    const hash = await derive(b.password),
+      id = randomUUID(),
+      recovery = token();
+    return tx(async (q) => {
+      const [added] = await q(
+        "INSERT INTO members(id,handle,nickname,pass,recovery,role,joined,terms) VALUES(?,?,?,?,?,?,?,?) ON CONFLICT(handle) DO NOTHING RETURNING id",
+        id,
+        b.handle,
+        b.nickname,
+        hash,
+        digest(recovery),
+        "member",
+        now(),
+        rules,
+      );
+      check(added, 409, "Choose a different username.");
+      return { key: await issue(q, id, session), recovery };
+    });
+  }
+  if (action === "login" || action === "recover") {
+    const b = credentials.parse(body);
+    await limit("login/" + b.handle, 12);
+    const [m] = await tx((q) =>
+      q<Saved>("SELECT * FROM members WHERE handle=?", b.handle),
+    );
+    const reset = action === "recover";
+    const hash = await derive(
+      b.password,
+      reset ? undefined : m?.pass.split(".")[0],
+    );
+    const proof = reset
+      ? digest(z.string().min(30).max(100).parse(body.code).trim())
+      : hash;
+    check(
+      m && equal(proof, reset ? m.recovery : m.pass),
+      401,
+      "Check your username and credentials.",
+    );
+    return tx(async (q) => {
+      const [current] = await q<Saved>(
+        "SELECT * FROM members WHERE id=?" + lock,
+        m.id,
+      );
+      check(
+        current && current.pass === m.pass && current.recovery === m.recovery,
+        409,
+        "Please sign in again.",
+      );
+      const recovery = reset ? token() : undefined;
+      if (recovery) {
+        await q(
+          "UPDATE members SET pass=?,recovery=? WHERE id=?",
+          hash,
+          digest(recovery),
+          m.id,
+        );
+        await q("DELETE FROM sessions WHERE member=?", m.id);
+      }
+      return { key: await issue(q, m.id, session), recovery };
+    });
+  }
+  const me = await tx((q) => who(q, session));
+  check(me, 401, "Please sign in.");
+  const [m] = await tx((q) =>
+    q<Saved>("SELECT * FROM members WHERE id=?", me.id),
+  );
+  if (["password", "remove", "setup"].includes(action)) {
+    await limit("confirm/" + me.id, 10);
+    check(
+      m &&
+        equal(
+          await derive(password.parse(body.current), m.pass.split(".")[0]),
+          m.pass,
+        ),
+      401,
+      "Check your current password.",
+    );
+  }
+  const hash =
+    action === "password" ? await derive(password.parse(body.password)) : null;
+  return tx(async (q) => {
+    const user = await who(q, session, true);
+    check(user && user.id === me.id, 401, "Please sign in again.");
+    const [current] = await q<Saved>("SELECT * FROM members WHERE id=?", me.id);
+    check(m && current.pass === m.pass, 401, "Please sign in again.");
+    if (action === "profile") {
+      await q(
+        "UPDATE members SET nickname=?,alerts=? WHERE id=?",
+        nickname.parse(body.nickname),
+        z.boolean().parse(body.alerts) ? 1 : 0,
+        me.id,
+      );
+    } else if (action === "revoke") {
+      await q(
+        "DELETE FROM sessions WHERE member=? AND digest<>?",
+        me.id,
+        digest(session),
+      );
+    } else if (action === "password" && hash) {
+      const recovery = token();
+      await q(
+        "UPDATE members SET pass=?,recovery=? WHERE id=?",
+        hash,
+        digest(recovery),
+        me.id,
+      );
+      await q("DELETE FROM sessions WHERE member=?", me.id);
+      return { key: await issue(q, me.id, session), recovery };
+    } else if (action === "remove") {
+      check(
+        user.role === "member" && body.confirm === user.handle,
+        400,
+        "Confirm your username. Admin accounts require operator review.",
+      );
+      await q("DELETE FROM members WHERE id=?", me.id);
+      return { key: "" };
+    } else if (action === "setup") {
+      const code = process.env.ADMIN_SETUP_KEY;
+      check(
+        code &&
+          code.length >= 32 &&
+          typeof body.code === "string" &&
+          equal(body.code, code),
+        403,
+        "Administrator setup is unavailable or the code is incorrect.",
+      );
+      const [used] = await q(
+        "INSERT INTO setup VALUES('admin') ON CONFLICT DO NOTHING RETURNING id",
+      );
+      check(used, 409, "Administrator setup already completed.");
+      await q("UPDATE members SET role='admin' WHERE id=?", me.id);
+      await q("DELETE FROM sessions WHERE member=?", me.id);
+      await audit(q, me.id, "Administrator activated", me.id);
+      return { key: await issue(q, me.id, session) };
+    } else throw new Problem(404, "Unknown action.");
+    return {};
+  });
+}

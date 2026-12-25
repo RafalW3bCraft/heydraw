@@ -1,69 +1,46 @@
-# DrawAI
+# Heydraw
 
-DrawAI is a product-draw dashboard built with Next.js. Browse the catalog, join
-an open draw for free, follow its capacity, and see the winner once every spot
-is filled.
+Free practice draws with account-bound receipts and a browser-verifiable result. Target domain [heydraw.cv](https://heydraw.cv). Contact **info@heydraw.cv**.
 
-> **Demo only:** DrawAI currently uses sample activity and unverified display
-> names. Entries are free; there are no bids, payments, or purchase
-> requirements. Do not use this MVP to award real prizes.
+**Preview only.** Product drawings are illustrations. There are no physical prizes, paid entries, purchase requirements or cash awards. The catalog starts with zero entrants. Accounts use pseudonyms and recovery codes. One account does not prove a person's identity.
 
-## Get started
+## Local setup
 
-Requires Node.js 22.13 or newer (`node:sqlite` is used by the API).
+Use Node 24 and npm.
 
 ```sh
-npm install
-npm run dev
+npm ci
+PREVIEW_CATALOG=true npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000). On first API request,
-DrawAI creates `data/drawai.sqlite` and seeds a sample catalog. The SQLite file
-is local and ignored by Git. Set `DRAW_DATABASE_PATH` to use another file.
+Visit http://localhost:3000. Development uses a new local SQLite file at `data/heydraw.sqlite` unless you set `DATABASE_URL`. The legacy demo database is never imported.
 
 ```sh
-npm run build
-npm start
+./node_modules/.bin/playwright install --with-deps chromium
+npm run verify
 ```
 
-## How a draw works
+Set `CHROMIUM_PATH` instead if you have a system Chromium. Tests launch a production server on loopback port 3111 and create temporary users and campaigns. The default test database is disposable SQLite. For a second pass set `HEYDRAW_TEST_PG` to a fresh disposable Postgres database on 127.0.0.1. Never run fixtures on a shared database.
 
-1. A participant submits a display name to an open draw.
-2. The API accepts one entry per case-insensitive display name, up to that
-   draw's configured capacity.
-3. The entry that fills the final spot closes the draw. The backend selects
-   one participant uniformly at random using `node:crypto` and stores the
-   winner in the same SQLite transaction.
-4. Closed draws reject further entries; the winner remains visible in the
-   dashboard.
+## Deployment
 
-Every draw is free to enter. Entry count does not increase a participant's
-odds. Display names are not authenticated identities, and browser storage only
-remembers entries in the current browser.
+Use a Render Node web service in Singapore with build command `npm ci --include=dev && npm run build`, start command `npm start -- --hostname 0.0.0.0 --port $PORT`, Node 24 and liveness path `/api/health/live`. Verify `/api/health/ready` and `/api/state` after deployment. Avoid polling the database while idle on a free plan.
 
-## API and implementation notes
+| Setting | Purpose |
+| --- | --- |
+| DATABASE_URL | Private Neon Postgres URI with TLS. Production fails closed without database configuration. |
+| PREVIEW_CATALOG | Set to true once to create four empty examples. Never creates sample entrants. |
+| SECURE_COOKIES | Set to true for HTTPS. Automatically enabled on Render. |
+| APP_ORIGIN | Optional exact trusted HTTPS origin without trailing slash. Render's service URL and heydraw.cv are recognized. |
+| SUPPORT_EMAIL | Public support contact. In-app support works independently of email. |
+| ADMIN_SETUP_KEY | Generate privately with at least 32 random bytes. Keep in a secret environment variable. |
+| HEYDRAW_DB | Explicit local SQLite file for tests or single-host local operation only. |
 
-- `GET /api/draws` lists draw details, current entry counts, status, and winner.
-- `POST /api/draws/:id/entries` accepts `{ "displayName": "Alex Morgan" }`.
-  It returns the updated draw or a JSON error with HTTP `400`, `404`, or `409`.
-- Draw data and entries are stored in SQLite. An immediate transaction and
-  unique `(draw_id, participant_key)` constraint enforce capacity and
-  participant uniqueness.
-- First-run sample draws, entries, and the completed winner are synthetic and
-  are included to demonstrate the dashboard.
+Register your own operator account, retain its recovery code privately, then open `/setup` on the same host with the current password and private setup key. Enrollment is transactional and can run once per database. Remove the key from Render after activation. Do not put it in a URL or share it. Administrators cannot join draws. Use a separate regular account for participant testing.
 
-See [docs/PRODUCT_PLAN.md](./docs/PRODUCT_PLAN.md) for product rules and
-acceptance checks, and [docs/API.md](./docs/API.md) for the schema, endpoint
-contracts, and deployment limitations.
+## Operations
 
-## Production checklist
-
-Before any real prize distribution, replace display names with authenticated
-accounts, review applicable sweepstakes/lottery and privacy requirements,
-publish eligibility and official rules, add an auditable selection process,
-abuse protections and verified fulfillment. Production hosting must use a
-durable SQLite volume; horizontally scaled deployments must migrate to a
-shared transactional database.
+The admin panel manages campaigns, reviews recent events and replies to private support requests. Drafts have immutable terms. Cancel an empty campaign with a public reason or pause new entries. Deadlines remain binding. Public proofs are published only for completed draws. Store an offline copy of your receipt and commitment. See [API](docs/API.md) and [release plan](docs/PRODUCT_PLAN.md).
 
 ## License
 

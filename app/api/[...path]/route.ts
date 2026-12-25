@@ -1,0 +1,178 @@
+import { NextRequest, NextResponse } from "next/server";
+import { ZodError } from "zod";
+import { auth, check, digest, limit, Problem, ttl, who } from "@/lib/auth";
+import { tx, temporary, now } from "@/lib/db";
+import { change, list, prepare, proof } from "@/lib/draws";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+const secure = !!process.env.RENDER || process.env.SECURE_COOKIES === "true";
+const cookie = secure ? "__Host-heydraw" : "heydraw";
+const send = (body: unknown, status = 200) =>
+  NextResponse.json(body, {
+    status,
+    headers: { "Cache-Control": "private, no-store" },
+  });
+function fail(e: unknown) {
+  if (e instanceof Problem) return send({ error: e.message }, e.status);
+  if (e instanceof ZodError)
+    return send(
+      {
+        error:
+          "Check the " +
+          String(e.issues[0]?.path[0] ?? "form") +
+          " field and try again.",
+      },
+      400,
+    );
+  if (e instanceof SyntaxError)
+    return send({ error: "Please send valid JSON." }, 400);
+  console.error(
+    "Request failed",
+    e instanceof Error ? e.name : "Unexpected error",
+  );
+  return send({ error: "Service temporarily unavailable. Please retry." }, 503);
+}
+export async function GET(req: NextRequest) {
+  try {
+    const path = req.nextUrl.pathname.slice(5);
+    if (path === "health/live") return send({ ok: true });
+    if (path === "health/ready") {
+      await tx((q) => q("SELECT 1"));
+      return send({ ok: true });
+    }
+    await prepare();
+    const session = req.cookies.get(cookie)?.value || "";
+    return await tx(async (q) => {
+      if (/^proof\/[a-f0-9-]{36}$/.test(path))
+        return send(await proof(q, path.slice(6)));
+      const user = await who(q, session);
+      if (path === "admin") {
+        check(user?.role === "admin", 403, "Admin access required.");
+        const [stats] = await q(
+          "SELECT (SELECT count(*) FROM members) AS members,(SELECT count(*) FROM tickets) AS tickets,(SELECT count(*) FROM results) AS results",
+        );
+        const events = await q(
+          "SELECT actor,action,subject,at_time FROM events ORDER BY at_time DESC LIMIT 60",
+        );
+        const messages = await q(
+          "SELECT * FROM messages ORDER BY CASE WHEN answer IS NULL THEN 0 ELSE 1 END,at_time DESC LIMIT 60",
+        );
+        return send({ stats, events, messages });
+      }
+      check(["state", "draws"].includes(path), 404, "Page unavailable.");
+      const draws = await list(q, user);
+      if (path === "draws") return send({ draws });
+      const messages = user
+        ? await q(
+            "SELECT * FROM messages WHERE member=? ORDER BY at_time DESC LIMIT 40",
+            user.id,
+          )
+        : [];
+      const sessions = user
+        ? await q(
+            "SELECT started,expires,CASE WHEN digest=? THEN 1 ELSE 0 END AS current FROM sessions WHERE member=? AND expires>? ORDER BY started DESC",
+            digest(session),
+            user.id,
+            now(),
+          )
+        : [];
+      return send({
+        draws,
+        user,
+        messages,
+        sessions,
+        temporary,
+        support: process.env.SUPPORT_EMAIL || null,
+      });
+    });
+  } catch (e) {
+    return fail(e);
+  }
+}
+async function read(req: NextRequest) {
+  check(
+    req.headers.get("content-type")?.split(";")[0] === "application/json",
+    415,
+    "JSON required.",
+  );
+  const reader = req.body?.getReader();
+  check(reader, 400, "Missing form.");
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    size += value.length;
+    check(size <= 8192, 413, "Form too large.");
+    chunks.push(Buffer.from(value));
+  }
+  const data = JSON.parse(Buffer.concat(chunks).toString());
+  check(
+    data && typeof data === "object" && !Array.isArray(data),
+    400,
+    "Invalid form.",
+  );
+  return data;
+}
+export async function POST(req: NextRequest) {
+  try {
+    const origin = req.headers.get("origin") || "";
+    const allowed = secure
+      ? [
+          process.env.RENDER_EXTERNAL_URL,
+          "https://heydraw.cv",
+          "https://www.heydraw.cv",
+          process.env.APP_ORIGIN,
+        ]
+      : [req.nextUrl.origin, "http://" + req.headers.get("host")];
+    check(
+      origin &&
+        allowed.includes(origin) &&
+        req.headers.get("x-heydraw") === "1",
+      403,
+      "Refresh and submit from Heydraw.",
+    );
+    const body = await read(req);
+    const session = req.cookies.get(cookie)?.value || "";
+    const action = req.nextUrl.pathname.slice(5);
+    const ip =
+      req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
+    await limit("all/" + ip, 180, 60);
+    if (["register", "login", "recover"].includes(action))
+      await limit("auth/" + ip, 30);
+    if (
+      [
+        "login",
+        "register",
+        "logout",
+        "recover",
+        "profile",
+        "password",
+        "revoke",
+        "setup",
+        "remove",
+      ].includes(action)
+    ) {
+      const result = await auth(action, body, session);
+      const res = send({
+        ok: true,
+        recovery: "recovery" in result ? result.recovery : undefined,
+      });
+      if ("key" in result && typeof result.key === "string")
+        res.cookies.set(cookie, result.key, {
+          httpOnly: true,
+          secure,
+          sameSite: "lax",
+          path: "/",
+          maxAge: result.key ? ttl : 0,
+        });
+      return res;
+    }
+    await prepare();
+    if (action === "support") await limit("support/" + session, 6);
+    return send(await change(action, body, session));
+  } catch (e) {
+    return fail(e);
+  }
+}

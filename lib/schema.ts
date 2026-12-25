@@ -1,0 +1,43 @@
+export const schema = `
+CREATE TABLE IF NOT EXISTS members(
+ id TEXT PRIMARY KEY, handle TEXT UNIQUE NOT NULL, nickname TEXT NOT NULL,
+ pass TEXT NOT NULL, recovery TEXT NOT NULL, role TEXT NOT NULL CHECK(role IN ('member','admin')),
+ joined INTEGER NOT NULL, terms TEXT NOT NULL, alerts INTEGER NOT NULL DEFAULT 1
+);
+CREATE TABLE IF NOT EXISTS sessions(
+ digest TEXT PRIMARY KEY, member TEXT NOT NULL REFERENCES members(id) ON DELETE CASCADE,
+ started INTEGER NOT NULL, expires INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS sessions_member ON sessions(member);
+CREATE TABLE IF NOT EXISTS limits(bucket TEXT PRIMARY KEY, hits INTEGER NOT NULL, until_at INTEGER NOT NULL);
+CREATE TABLE IF NOT EXISTS campaigns(
+ id TEXT PRIMARY KEY, title TEXT NOT NULL, description TEXT NOT NULL, theme TEXT NOT NULL,
+ capacity INTEGER NOT NULL CHECK(capacity BETWEEN 2 AND 10000), ends INTEGER NOT NULL,
+ state TEXT NOT NULL CHECK(state IN ('draft','open','paused','closed','cancelled')),
+ secret TEXT NOT NULL, commitment TEXT NOT NULL, created INTEGER NOT NULL, closed INTEGER,
+ reason TEXT, rules TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tickets(
+ campaign TEXT NOT NULL REFERENCES campaigns(id), member TEXT NOT NULL,
+ receipt TEXT UNIQUE NOT NULL, entered INTEGER NOT NULL, rules TEXT NOT NULL,
+ PRIMARY KEY(campaign,member), UNIQUE(campaign,receipt)
+);
+CREATE TABLE IF NOT EXISTS results(
+ campaign TEXT PRIMARY KEY REFERENCES campaigns(id), receipt TEXT NOT NULL, roster TEXT NOT NULL,
+ position INTEGER NOT NULL, acknowledged INTEGER,
+ FOREIGN KEY(campaign,receipt) REFERENCES tickets(campaign,receipt)
+);
+CREATE TABLE IF NOT EXISTS favorites(
+ member TEXT REFERENCES members(id) ON DELETE CASCADE, campaign TEXT REFERENCES campaigns(id),
+ PRIMARY KEY(member,campaign)
+);
+CREATE TABLE IF NOT EXISTS events(
+ id TEXT PRIMARY KEY, actor TEXT NOT NULL, action TEXT NOT NULL,
+ subject TEXT NOT NULL, at_time INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS messages(
+ id TEXT PRIMARY KEY, member TEXT REFERENCES members(id) ON DELETE CASCADE,
+ body TEXT NOT NULL, at_time INTEGER NOT NULL, answer TEXT
+);
+CREATE TABLE IF NOT EXISTS setup(id TEXT PRIMARY KEY);
+`;

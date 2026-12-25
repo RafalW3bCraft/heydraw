@@ -1,0 +1,137 @@
+import Link from "next/link";
+const pages: Record<string, [string, string][]> = {
+  terms: [
+    [
+      "Using Heydraw",
+      "These preview terms apply to the free Heydraw practice service. By registering you confirm you are at least 18, are allowed to participate where you live, and agree to these terms and the draw rules. The preview offers no goods, money, discounts or other item of value. Product illustrations are examples. No brand sponsorship is implied.",
+    ],
+    [
+      "Your account",
+      "Use one account, a private password and a pseudonym. Keep your recovery code secure. Never share a password or recovery code with support. Do not impersonate others, automate entries, interfere with the service or create multiple accounts to increase your chances.",
+    ],
+    [
+      "Availability and disputes",
+      "The preview may be interrupted or reset. We may pause entry to investigate problems. While the database is intact, accepted entries remain in the roster even after account deletion. Report a discrepancy with the draw link and your receipt. We will compare them with the recorded result. These terms do not limit rights that cannot be waived.",
+    ],
+    [
+      "Changes",
+      "We will publish revisions here with a new version. The recorded version and commitment on each draw identify its terms. Real prize campaigns would need separate published terms.",
+    ],
+  ],
+  privacy: [
+    [
+      "Information you provide",
+      "We store a username, nickname, salted password hash, recovery code digest, role, sign-up time, terms version and notification preference. We also keep session digests, saved draws, entry receipts, support messages and replies. Use a pseudonym. Please do not provide payment details, identity documents or shipping information.",
+    ],
+    [
+      "How we use it",
+      "These records let you sign in, recover access, see entries and outcomes, contact support and verify draws. Hashed rate-limit keys help restrict excessive requests. Hosting providers process network requests and may log technical information such as IP addresses. We use Render for web hosting and Neon for hosted PostgreSQL.",
+    ],
+    [
+      "Who can see what",
+      "Visitors can see counts, commitments and final anonymous receipt lists. A receipt can identify your entry if you share it. We do not publish your username or nickname in results. Operators can process support requests and access operational records. This preview has no advertising or third-party analytics.",
+    ],
+    [
+      "Retention and control",
+      "Sessions expire after seven days. Expired rate counters and sessions are cleaned during later activity. Close your account in Profile to remove credentials, sessions, favorites and support threads. Random account references, entries, selection records and administrative history remain for the life of the preview database to preserve results. Temporary storage may reset earlier. Contact us for access, correction or deletion requests.",
+    ],
+  ],
+  cookies: [
+    [
+      "Essential cookie",
+      "When you sign in, Heydraw sets a first-party HTTP-only session cookie for up to seven days. On the hosted site its name is __Host-heydraw and it is sent over HTTPS. It holds a random session identifier. Your password and profile are never placed in the cookie.",
+    ],
+    [
+      "Your choices",
+      "Sign out to invalidate this session or revoke other sessions in Profile. Blocking cookies prevents login and entry. You can still browse public pages. We do not set advertising cookies or store entries in browser storage.",
+    ],
+  ],
+  rules: [
+    [
+      "Free practice only",
+      "No purchase, payment or prize. Participants must be 18 or older and permitted to take part where they live. Each member account can submit one receipt per draw. Multiple accounts per person are prohibited. Identity is not independently verified. Admins cannot enter.",
+    ],
+    [
+      "Closing conditions",
+      "A draw closes at the advertised capacity or deadline, whichever comes first. The first visit or server request after the deadline finalizes an underfilled draw. Pausing stops new entries but leaves the deadline unchanged. A draw with no entries can be cancelled. A draw with accepted entries cannot be cancelled by an administrator.",
+    ],
+    [
+      "Selection and odds",
+      "Each accepted receipt has one chance in the final number of receipts. One anonymous winning receipt is selected when the roster closes. With zero entries there is no winner. Entries already accepted stay in the draw after account deletion. No rerolls or paid boosts are available.",
+    ],
+    [
+      "Finding your result",
+      "Check My entries after the close. Winners can acknowledge the result there. This action has no cash value and does not initiate shipping. Use Support for questions and include your receipt, never your recovery code.",
+    ],
+  ],
+  fairness: [
+    [
+      "Before you join",
+      "The server creates a private random seed and publishes a SHA-256 commitment covering that seed, the draw ID, title, description, capacity, deadline, category and rules version. Save the commitment and your receipt separately.",
+    ],
+    [
+      "When entries close",
+      "Each receipt is a randomly generated identifier. The server sorts all receipts, hashes the list, and uses a deterministic calculation with the seed, commitment, roster hash and a counter. It discards values outside the largest complete multiple of the roster size before choosing a position.",
+    ],
+    [
+      "Verify a result",
+      "Open Results, choose a draw and run Verify result. Your browser checks the commitment, list length, receipt uniqueness, roster hash, position, winner and your receipt if signed in. Compare the published commitment with the one you saved.",
+    ],
+    [
+      "What this establishes",
+      "Verification checks that the disclosed data matches the published calculation. It cannot prove that accounts belong to distinct people, that every eligible person was admitted or that an operator never changed the underlying data. No independent certification is claimed.",
+    ],
+  ],
+  about: [
+    [
+      "A draw you can check",
+      "Heydraw lets you try an entire draw, from picking an item to checking an anonymous receipt. Use a nickname, save your recovery code and browse the preview catalog.",
+    ],
+    [
+      "Why practice first",
+      "We are testing how people understand odds, receipts and result verification. This preview has no sponsored prizes or checkout. Your feedback is welcome.",
+    ],
+  ],
+  contact: [
+    [
+      "Heydraw support",
+      "Send a question or report an issue. Include the draw title and receipt if relevant. Please leave out your password, recovery code, personal documents and financial details.",
+    ],
+  ],
+};
+export default function Policies({
+  page,
+  email,
+}: {
+  page: string;
+  email: string;
+}) {
+  const names: Record<string, string> = {
+    privacy: "Privacy notice",
+    rules: "Draw rules",
+    terms: "Terms of use",
+    cookies: "Cookie notice",
+    fairness: "How verification works",
+    about: "About Heydraw",
+    contact: "Contact us",
+  };
+  return (
+    <article className="box prose">
+      <span className="eyebrow">Preview v1 · 25 December 2026</span>
+      <h1>{names[page]}</h1>
+      {pages[page]?.map(([title, text]) => (
+        <section key={title}>
+          <h2>{title}</h2>
+          <p>{text}</p>
+        </section>
+      ))}
+      <hr />
+      <p>
+        Heydraw preview team · <a href={"mailto:" + email}>{email}</a>
+      </p>
+      <Link href="/rules">Draw rules</Link> ·{" "}
+      <Link href="/fairness">Verification</Link> ·{" "}
+      <Link href="/contact">Support</Link>
+    </article>
+  );
+}
