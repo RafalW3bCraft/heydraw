@@ -75,7 +75,7 @@ const pages: Record<string, [string, string][]> = {
     ],
     [
       "Verify a result",
-      "Open Results, choose a draw and run Verify result. Your browser checks the commitment, list length, receipt uniqueness, roster hash, position, winner and your receipt if signed in. To compare the original commitment and confirm inclusion, open Compare a saved receipt, select your saved file and choose Verify result. The file is read locally.",
+      "Open Results, choose a draw and run Verify result. Your browser checks the commitment, list length, receipt uniqueness, roster hash, position, winner and your receipt if signed in. To compare the original commitment and confirm inclusion, open Compare a saved receipt, select your saved file and choose Verify result. The file is read locally. A successful check unlocks a replay of the recorded result. Changing the animation never changes the winner.",
     ],
     [
       "What this establishes",

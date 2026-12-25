@@ -4,6 +4,8 @@ Free practice draws with account-bound receipts and a browser-verifiable result.
 
 **Preview only.** Product drawings are illustrations. There are no physical prizes, paid entries, purchase requirements or cash awards. The catalog starts with zero entrants. Accounts use pseudonyms and recovery codes. One account does not prove a person's identity.
 
+[Try the interactive guide](https://heydraw.onrender.com/try) · [Permissions, draw design and project comparisons](docs/DRAW_REVIEW.md)
+
 ## Local setup
 
 Use Node 24 and npm.
@@ -20,7 +22,7 @@ Visit http://localhost:3000. Development uses a new local SQLite file at `data/h
 npm run verify
 ```
 
-Set `CHROMIUM_PATH` instead if you have a system Chromium. Tests launch a production server on loopback port 3111 and create temporary users and campaigns. The default test database is disposable SQLite. For a second pass set `HEYDRAW_TEST_PG` to a fresh disposable Postgres database on 127.0.0.1. Never run fixtures on a shared database.
+Set `CHROMIUM_PATH` instead if you have a system Chromium. Tests launch a production server on loopback ports 3111 and 3112 and create temporary users and campaigns. The default test database is disposable SQLite. For a second pass set `HEYDRAW_TEST_PG` to a fresh disposable Postgres database on 127.0.0.1. Never run fixtures on a shared database.
 
 ## Deployment
 

@@ -253,11 +253,7 @@ test("one remaining spot accepts one request and survives restart", async () => 
   assert.deepEqual(await api("proof/" + d.id), record);
   assert.equal((await api("state", member)).user.handle, member.handle);
 });
-test("empty draw cancellation and deadline close for a partial roster", async () => {
-  const empty = await create("Empty practice");
-  await api("cancel", operator, { id: empty.id, reason: "Test cancelled" });
-  const d = await create("Past deadline");
-  await enter(d, member);
+async function expireFixture(d) {
   // Build an expired fixture with a matching commitment so proof verification
   // exercises the deadline path without sleeping for a minute.
   const expiredCommitment = (secret) =>
@@ -297,6 +293,13 @@ test("empty draw cancellation and deadline close for a partial roster", async ()
       .run(expiredCommitment(row.secret), d.id);
     store.close();
   }
+}
+test("empty draw cancellation and deadline close for a partial roster", async () => {
+  const empty = await create("Empty practice");
+  await api("cancel", operator, { id: empty.id, reason: "Test cancelled" });
+  const d = await create("Past deadline");
+  await enter(d, member);
+  await expireFixture(d);
   const state = await api("state");
   assert.equal(state.draws.find((x) => x.id === d.id).state, "closed");
   assert.equal(state.draws.find((x) => x.id === empty.id).state, "cancelled");
@@ -362,6 +365,13 @@ test("desktop browser verifies public result and opens all policy pages", async 
   await p.goto(base + "/draw/" + draw.id);
   await p.getByRole("button", { name: "Verify result" }).click();
   await p.getByText(/Verified. The roster/).waitFor();
+  await p.getByRole("button", { name: "Replay verified result" }).click();
+  await p.getByRole("button", { name: "Skip animation" }).click();
+  const proof = await api("proof/" + draw.id);
+  assert.match(
+    await p.locator(".outcome").innerText(),
+    new RegExp("#0" + (proof.position + 1) + " selected"),
+  );
   for (const page of [
     "privacy",
     "cookies",
@@ -420,13 +430,11 @@ test("download a receipt before close and compare it anonymously after close", a
   await p.reload();
   await p.getByText("Compare a saved receipt").click();
   const check = async (contents, expected) => {
-    await p
-      .getByLabel("Receipt file")
-      .setInputFiles({
-        name: "receipt.json",
-        mimeType: "application/json",
-        buffer: Buffer.from(contents),
-      });
+    await p.getByLabel("Receipt file").setInputFiles({
+      name: "receipt.json",
+      mimeType: "application/json",
+      buffer: Buffer.from(contents),
+    });
     await p.getByRole("button", { name: "Verify result" }).click();
     await p.getByText(expected).waitFor();
   };
@@ -446,6 +454,163 @@ test("download a receipt before close and compare it anonymously after close", a
   assert.ok(
     await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
   );
+});
+test("all sample scenarios, animation controls and motion preference", async (t) => {
+  const p = await browser.newPage({ viewport: { width: 360, height: 790 } });
+  t.after(() => p.close());
+  p.setDefaultTimeout(9000);
+  await p.goto(base + "/try");
+  const click = async (name) =>
+    p.getByRole("button", { name, exact: true }).click();
+  const status = p.locator(".outcome");
+  for (const scenario of [
+    "Full draw",
+    "Deadline",
+    "One entry",
+    "No entries",
+    "Paused",
+    "Cancelled",
+  ]) {
+    await click(scenario);
+    if (["No entries", "Paused", "Cancelled"].includes(scenario)) {
+      await p.getByRole("heading", { name: scenario, exact: true }).waitFor();
+      assert.equal(await p.locator(".outcome").count(), 0);
+      continue;
+    }
+    await click("Reveal sample");
+    if (scenario === "One entry") {
+      assert.match(await status.innerText(), /#01 selected/);
+      continue;
+    }
+    await click("Skip animation");
+    const selected = await status.innerText();
+    assert.match(selected, /Sample ticket #0[1-8] selected/);
+    await click("Wheel");
+    await click("Reveal sample");
+    await p.getByRole("button", { name: "Replay result" }).waitFor();
+    assert.equal(await status.innerText(), selected);
+    if (process.env.SCREEN_DIR && scenario === "Full draw")
+      await p.screenshot({
+        path: join(process.env.SCREEN_DIR, "wheel.png"),
+        fullPage: true,
+      });
+    await click("Instant");
+    await click("Reveal sample");
+    assert.equal(await status.innerText(), selected);
+    await p.emulateMedia({ reducedMotion: "reduce" });
+    await click("Ticket reel");
+    await click("Reveal sample");
+    assert.equal(await status.innerText(), selected);
+    await p.emulateMedia({ reducedMotion: "no-preference" });
+  }
+});
+test("public, member and operator routes fit small phones, tablets and desktop", async (t) => {
+  const p = await browser.newPage();
+  t.after(() => p.close());
+  p.setDefaultTimeout(10000);
+  const errors = [];
+  p.on("pageerror", (e) => errors.push(e.message));
+  async function visit(path, selector = "h1") {
+    const res = await p.goto(base + "/" + path);
+    assert.equal(res.status(), 200);
+    await p.locator(selector).first().waitFor();
+    await p.evaluate(() => document.fonts.ready);
+    for (const width of [320, 390, 768, 1024, 1440]) {
+      await p.setViewportSize({ width, height: 850 });
+      const overflow = await p.evaluate(
+        () => document.documentElement.scrollWidth - innerWidth,
+      );
+      if (overflow > 0)
+        errors.push(path + " at " + width + " overflows by " + overflow);
+      if (
+        process.env.SCREEN_DIR &&
+        ["try", "admin", "register", "", "profile"].includes(path) &&
+        [320, 390, 1440].includes(width)
+      )
+        await p.screenshot({
+          path: join(process.env.SCREEN_DIR, (path || "home") + width + ".png"),
+        });
+    }
+  }
+  for (const path of [
+    "",
+    "try",
+    "rules",
+    "terms",
+    "privacy",
+    "cookies",
+    "about",
+    "contact",
+    "fairness",
+    "register",
+    "recover",
+    "login",
+    "draw/" + draw.id,
+    "admin",
+    "setup",
+    "profile",
+    "entries",
+    "saved",
+    "results",
+  ])
+    await visit(path, path === "results" ? "h2" : "h1");
+  async function login(user) {
+    await p.goto(base + "/login");
+    await p.locator("[name=handle]").fill(user.handle);
+    await p.locator("[name=password]").fill(password);
+    await p.getByRole("button", { name: "Sign in", exact: true }).click();
+    await p.getByText("@" + user.handle, { exact: true }).waitFor();
+  }
+  await login(member);
+  await visit("profile");
+  await visit("setup");
+  await visit("entries", "h2");
+  await visit("saved", "h2");
+  await visit("contact", "textarea");
+  await p.getByLabel("Question").fill("Could you explain my receipt?");
+  await p.getByRole("button", { name: "Send question" }).click();
+  await p.getByText("Could you explain my receipt?").waitFor();
+  await p.goto(base + "/profile");
+  await p.getByRole("button", { name: "Sign out", exact: true }).click();
+  await p.waitForURL(base + "/");
+  await login(operator);
+  await visit("admin", "h1");
+  await p
+    .getByLabel("Reply", { exact: true })
+    .first()
+    .fill("Use the saved file to check the roster.");
+  await p.getByRole("button", { name: "Send reply" }).first().click();
+  await p.getByText("Use the saved file to check the roster.").waitFor();
+  assert.deepEqual(errors, []);
+});
+test("four catalog themes close on schedule, including paused and zero-entry draws", async () => {
+  const catalog = (await api("state", member)).draws;
+  const sample = (t) => catalog.find((d) => d.title === t);
+  const audio = sample("Studio headphones"),
+    camera = sample("Pocket camera"),
+    pack = sample("Weekend pack"),
+    lamp = sample("Desk lamp");
+  assert.deepEqual(
+    [audio.theme, camera.theme, pack.theme, lamp.theme],
+    ["Audio", "Photography", "Outdoors", "Design"],
+  );
+  await enter(camera, member);
+  await enter(camera, other);
+  await api("pause", operator, { id: camera.id });
+  await api("pause", operator, { id: pack.id });
+  for (const d of [audio, camera, pack, lamp]) await expireFixture(d);
+  const closed = (await api("state")).draws;
+  const find = (d) => closed.find((c) => c.id === d.id);
+  assert.equal(find(pack).state, "cancelled");
+  assert.equal(find(pack).winner, null);
+  assert.equal(find(pack).reason, "No entries");
+  for (const d of [audio, camera, lamp]) {
+    const result = find(d),
+      proof = await api("proof/" + d.id);
+    assert.equal(result.state, "closed");
+    assert.equal(result.winner, proof.receipts[proof.position]);
+    assert.equal(result.count, d === camera ? 2 : 1);
+  }
 });
 test("account closure clears sessions while retaining receipts", async () => {
   const prior = { ...member };

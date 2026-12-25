@@ -934,3 +934,638 @@ footer.bound {
     width: 100%;
   }
 }
+/* Shared motion and interactive draw guide */
+.skip {
+  position: fixed;
+  top: -100px;
+  left: 16px;
+  z-index: 40;
+  padding: 14px 20px;
+  background: white;
+  border-radius: 12px;
+}
+.skip:focus {
+  top: 12px;
+}
+.tryLinks,
+.tryLinks a,
+.modes {
+  display: flex;
+  align-items: center;
+}
+.tryLinks {
+  gap: 21px;
+  flex-wrap: wrap;
+}
+.tryLinks a {
+  gap: 8px;
+  font-size: 0.93rem;
+}
+.tryLinks a + a {
+  color: white;
+  text-decoration: none;
+}
+.tryLinks a + a svg,
+.line svg {
+  transition: translate 0.25s;
+}
+.tryLinks a + a:hover svg,
+.line:hover svg {
+  translate: 3px 0;
+}
+.poster .sun {
+  background: repeating-conic-gradient(#f7916b 0deg 15deg, #ffb187 15deg 30deg);
+  transform: translate(6%, 0);
+}
+.poster .ghostTicket {
+  width: 190px;
+  height: 228px;
+  transform: translate(-32px, 2px) rotate(-12deg);
+  background: #b1a1f4;
+}
+.poster .ticket:not(.ghostTicket) {
+  animation: arrive 0.74s cubic-bezier(0.2, 0.85, 0.24, 1.13) both;
+}
+@keyframes arrive {
+  from {
+    translate: 9px -7px;
+    rotate: 6deg;
+    opacity: 0.9;
+  }
+  to {
+    translate: 0;
+    rotate: 0deg;
+    opacity: 1;
+  }
+}
+.card {
+  transition:
+    box-shadow 0.24s,
+    translate 0.24s;
+}
+.card .orbit,
+.art .star,
+.poster .sun,
+.poster .ghostTicket {
+  transition:
+    scale 0.4s,
+    rotate 0.55s,
+    translate 0.4s;
+}
+.card .pad {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+}
+.card .pad .line {
+  margin-top: auto;
+}
+.card .pad progress {
+  margin-bottom: 10px;
+}
+.due {
+  font-size: 0.78rem;
+  margin-bottom: 15px;
+}
+.odds,
+.lesson {
+  border-radius: 15px;
+  background: #eef6df;
+  padding: 15px;
+  color: var(--ink);
+  font-size: 0.93rem;
+}
+@media (hover: hover) {
+  .hero:hover .sun {
+    rotate: 18deg;
+  }
+  .hero:hover .ghostTicket {
+    rotate: -8deg;
+    translate: -12px;
+  }
+  .card:hover {
+    translate: 0 -4px;
+    box-shadow: 0 12px 30px #102f2314;
+  }
+  .card:hover .orbit {
+    scale: 1.17;
+  }
+  .card:hover .star {
+    rotate: 55deg;
+  }
+}
+.bookmark[aria-pressed="true"] svg {
+  animation: saveMark 0.38s ease-out;
+}
+@keyframes saveMark {
+  50% {
+    scale: 1.32;
+    rotate: -14deg;
+  }
+}
+.lab {
+  align-items: center;
+  gap: clamp(24px, 5vw, 85px);
+  padding: 30px 3%;
+}
+.lab .chips {
+  margin: 25px 0;
+}
+.lab .lesson p {
+  margin: 0;
+}
+.lab .lesson progress {
+  margin: 12px 0;
+}
+.reveal {
+  padding: clamp(16px, 3vw, 32px);
+  border-radius: 22px;
+  color: white;
+  background:
+    radial-gradient(#d7ffc720 1px, transparent 1.5px) 0 0/16px 16px,
+    #143c33;
+  text-align: center;
+  overflow: hidden;
+  min-width: 0;
+}
+.reveal small,
+.reveal p {
+  color: #d7e8e0;
+}
+.reveal > small {
+  display: block;
+  margin-top: 14px;
+}
+.reveal .eyebrow {
+  color: var(--light);
+}
+.reveal.still {
+  display: grid;
+  place-content: center;
+  min-height: 365px;
+  justify-items: center;
+}
+.still svg {
+  color: var(--light);
+  rotate: -12deg;
+}
+.modes {
+  gap: 4px;
+  background: #0d2c26;
+  padding: 5px;
+  border-radius: 14px;
+  margin: 18px 0 8px;
+  flex-wrap: wrap;
+}
+.modes button {
+  padding: 8px 7px;
+  background: transparent;
+  color: white;
+  flex: auto;
+  min-height: 39px;
+  font-size: 0.83rem;
+  white-space: nowrap;
+}
+.modes button[aria-pressed="true"] {
+  background: #fff9dc;
+  color: var(--ink);
+}
+.modes button:disabled {
+  opacity: 0.79;
+}
+.theatre {
+  height: 250px;
+  display: grid;
+  place-items: center;
+  position: relative;
+}
+.paperSlip {
+  background: #fff6d7;
+  color: var(--ink);
+  padding: 18px 20px 15px;
+  width: 208px;
+  border-radius: 16px;
+  mask:
+    radial-gradient(circle 9px at 0 68%, transparent 98%, #000) left/51% 100%
+      no-repeat,
+    radial-gradient(circle 9px at 100% 68%, transparent 98%, #000) right/51%
+      100% no-repeat;
+  rotate: -5deg;
+  position: relative;
+  z-index: 1;
+}
+.paperSlip span {
+  font-size: 11px;
+  letter-spacing: 0.2em;
+  font-weight: 800;
+}
+.paperSlip .bars {
+  height: 22px;
+}
+.viewport {
+  height: 76px;
+  overflow: hidden;
+  border-bottom: 2px dashed #143c3366;
+}
+.viewport b {
+  display: block;
+  height: 74px;
+  font:
+    800 48px/74px "Manrope Variable",
+    sans-serif;
+  letter-spacing: -0.04em;
+}
+.running .strip {
+  animation: reel 2.25s cubic-bezier(0.12, 0.51, 0.13, 1) both;
+}
+@keyframes reel {
+  to {
+    transform: translateY(-1332px);
+  }
+}
+.done .paperSlip {
+  animation: stamp 0.39s ease-out both;
+}
+@keyframes stamp {
+  from {
+    scale: 0.94;
+  }
+  55% {
+    scale: 1.07;
+  }
+  to {
+    scale: 1;
+  }
+}
+.dial,
+.disc,
+.rays {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 206px;
+  height: 206px;
+}
+.disc {
+  position: absolute;
+  border: 6px solid #fff9dc;
+  border-radius: 50%;
+  box-shadow: 0 7px #071e18;
+}
+.disc b {
+  position: absolute;
+  color: var(--ink);
+  font-size: 17px;
+  font-weight: 850;
+}
+.dial > i {
+  position: absolute;
+  top: -9px;
+  z-index: 2;
+  width: 29px;
+  height: 31px;
+  clip-path: polygon(0 0, 100% 0, 50% 100%);
+  background: #153b32;
+  border-top: 8px solid white;
+}
+.dial > svg {
+  position: absolute;
+  border-radius: 50%;
+  background: #143c33;
+  color: #d1f784;
+  width: 54px;
+  height: 54px;
+  padding: 13px;
+  rotate: -16deg;
+}
+.running .disc {
+  animation: spin 2.25s cubic-bezier(0.15, 0.62, 0.15, 1) both;
+}
+.done .disc {
+  transform: rotate(var(--stop));
+}
+@keyframes spin {
+  to {
+    transform: rotate(var(--stop));
+  }
+}
+.rays {
+  position: absolute;
+  pointer-events: none;
+}
+.rays i {
+  position: absolute;
+  width: 6px;
+  height: 12px;
+  border-radius: 2px;
+  rotate: var(--a);
+  animation: burst 0.66s ease-out both;
+}
+@keyframes burst {
+  from {
+    transform: translateY(-85px);
+  }
+  to {
+    transform: translateY(-150px) rotate(85deg);
+    opacity: 0;
+  }
+}
+.outcome {
+  font:
+    800 1.22rem "Manrope Variable",
+    sans-serif;
+  letter-spacing: -0.025em;
+  margin-bottom: 18px;
+}
+.reveal button.lime {
+  min-width: 190px;
+  justify-content: center;
+}
+.box .reveal {
+  margin: 12px 0;
+}
+input[type="file"] {
+  max-width: 100%;
+  font-size: 0.86rem;
+  width: 100%;
+}
+details label {
+  margin: 12px 0;
+}
+details + button {
+  margin-top: 16px;
+}
+.lab a svg {
+  vertical-align: middle;
+}
+@media (max-width: 850px) {
+  html {
+    scroll-padding-bottom: 95px;
+  }
+  .lab {
+    padding: 10px 0;
+    gap: 24px;
+  }
+  .lab .chips {
+    margin: 14px 0;
+  }
+  .lab h1 {
+    margin: 8px 0;
+  }
+  .lab .fine {
+    margin-block: 10px;
+  }
+  .lab .reveal {
+    width: 100%;
+    max-width: 550px;
+    justify-self: center;
+  }
+  .poster .ghostTicket {
+    width: 165px;
+    height: 210px;
+  }
+}
+@media (max-width: 640px) {
+  .tryLinks {
+    gap: 13px;
+  }
+  .tryLinks a {
+    font-size: 0.82rem;
+    gap: 5px;
+  }
+  .hero .poster {
+    display: grid;
+    top: 4px;
+    right: -4px;
+    bottom: auto;
+    height: 62%;
+    width: 30%;
+    mask-image: none;
+    background: none;
+  }
+  .hero .poster .sun {
+    width: 200px;
+    scale: 0.46;
+  }
+  .hero .poster .ticket {
+    scale: 0.39;
+  }
+  .hero .poster b {
+    translate: 5px 12px;
+  }
+  .hero h1 {
+    font-size: clamp(1.42rem, 5.95vw, 2.2rem);
+  }
+  .hero p {
+    width: 78%;
+  }
+  .hero .btn {
+    padding: 10px 12px;
+  }
+  .chips button {
+    min-height: 42px;
+  }
+  .reveal .row {
+    justify-content: center;
+  }
+  .reveal .modes button {
+    font-size: 0.79rem;
+  }
+  .due {
+    font-size: 0.74rem;
+  }
+  .stats {
+    flex-wrap: wrap;
+  }
+}
+@media (max-width: 470px) {
+  .modes button svg {
+    display: none;
+  }
+  .lab .lesson {
+    padding: 11px;
+  }
+  .lab .theatre {
+    height: 227px;
+  }
+  .lab .eyebrow {
+    font-size: 0.68rem;
+  }
+  .hero .poster {
+    top: 1px;
+    right: 0;
+    width: 27%;
+  }
+  .hero .poster .sun {
+    scale: 0.4;
+  }
+  .hero .poster .ticket {
+    scale: 0.335;
+  }
+  .hero .poster b {
+    display: none;
+  }
+}
+@media (max-width: 360px) {
+  .hero .poster {
+    display: none;
+  }
+  .hero p {
+    width: 100%;
+  }
+  .hero {
+    padding: 20px 14px;
+  }
+  .tryLinks {
+    gap: 8px;
+  }
+  .tryLinks a {
+    font-size: 0.77rem;
+  }
+  .actions .btn {
+    padding-inline: 8px;
+  }
+  .head {
+    gap: 5px;
+  }
+  .modes button {
+    padding-inline: 3px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+  .rays {
+    display: none;
+  }
+}
+.skip:not(:focus) {
+  clip-path: inset(100%);
+  height: 1px;
+  width: 1px;
+  overflow: hidden;
+}
+.lab {
+  row-gap: 4px;
+}
+.lab > div:first-child {
+  align-self: end;
+}
+.lab .learnMore {
+  align-self: start;
+}
+.lab .stage {
+  grid-row: 1 / 3;
+  grid-column: 2;
+  min-width: 0;
+}
+.lab .chips {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+}
+.lab .chips button {
+  padding-inline: 6px;
+}
+.lab .lesson p {
+  min-height: 1.4em;
+}
+@media (max-width: 850px) {
+  .lab .stage {
+    grid-column: 1;
+    grid-row: 2;
+    display: grid;
+  }
+  .lab .learnMore {
+    grid-row: 3;
+  }
+  .lab .chips {
+    margin: 10px 0;
+  }
+  .lab p {
+    margin: 8px 0;
+    font-size: 0.9rem;
+    line-height: 1.45;
+  }
+  .lab .lesson {
+    padding: 10px 14px;
+    margin-bottom: 10px;
+  }
+  .lab .lesson progress {
+    margin: 6px 0;
+    height: 5px;
+  }
+  .lab .reveal {
+    padding: 16px;
+  }
+  .lab .theatre {
+    height: 198px;
+  }
+  .lab .dial {
+    scale: 0.83;
+  }
+  .lab .paperSlip {
+    scale: 0.85;
+  }
+  .lab .modes {
+    margin: 10px 0 0;
+  }
+  .lab .outcome {
+    margin-bottom: 10px;
+    font-size: 1.1rem;
+  }
+  .lab .reveal > small {
+    margin-top: 10px;
+  }
+  .lab .still {
+    min-height: 240px;
+  }
+  .lab .chips button {
+    font-size: 0.77rem;
+  }
+  .lab .learnMore {
+    font-size: 0.89rem;
+  }
+}
+@media (max-width: 640px) {
+  .hero .poster {
+    right: 8px;
+  }
+  .hero .poster .ticket:not(.ghostTicket) {
+    animation: none;
+  }
+  .hero .poster .ghostTicket {
+    transform: translate(-19px, 5px) rotate(-13deg);
+  }
+  .hero .poster .sun {
+    transform: translate(0);
+  }
+  .lab .lesson p {
+    font-size: 0.83rem;
+  }
+  .lab h1 {
+    font-size: 1.8rem;
+  }
+}
+@media (max-width: 390px) {
+  .lab .chips button {
+    padding-inline: 2px;
+    font-size: 0.75rem;
+  }
+  .lab .eyebrow {
+    font-size: 0.63rem;
+  }
+  .lab .reveal .row {
+    gap: 6px;
+  }
+  .lab .reveal small {
+    font-size: 0.77rem;
+  }
+}

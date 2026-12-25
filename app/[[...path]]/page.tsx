@@ -10,6 +10,7 @@ export default async function Page({
   if (
     ![
       "explore",
+      "try",
       "entries",
       "saved",
       "results",

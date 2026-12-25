@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Campaign, Proof } from "@/lib/proof";
 import type { Member, TicketMessage, Audit } from "@/lib/model";
+import { Reveal } from "./Reveal";
 import { verify } from "@/lib/proof";
 export type State = {
   user: Member | null;
@@ -122,9 +123,22 @@ export function Card({
           </span>
           <strong>{d.closed ? "Final" : d.capacity - d.count + " left"}</strong>
         </div>
-        <progress value={d.count} max={d.capacity} />
+        <progress aria-label="Spots taken" value={d.count} max={d.capacity} />
+        <small className="due">
+          {d.closed
+            ? d.state === "cancelled"
+              ? "No winner"
+              : "Final odds · 1 in " + d.count
+            : "Ends " + when(d.ends)}
+        </small>
         <Link className="line" href={href}>
-          {d.closed ? "See result" : d.mine ? "View receipt" : "View draw"}
+          {d.state === "cancelled"
+            ? "See reason"
+            : d.closed
+              ? "See result"
+              : d.mine
+                ? "View receipt"
+                : "View draw"}
           <ArrowUpRight size={17} />
         </Link>
       </div>
@@ -160,10 +174,12 @@ function Validate({ d }: { d: Campaign }) {
   const [proof, setProof] = useState<Proof>();
   const [result, setResult] = useState("");
   const [saved, setSaved] = useState<File>();
+  const [verified, setVerified] = useState(false);
   const [checking, setChecking] = useState(false);
   async function run() {
     if (checking) return;
     setChecking(true);
+    setVerified(false);
     setProof(undefined);
     setResult("Checking…");
     try {
@@ -196,8 +212,12 @@ function Validate({ d }: { d: Campaign }) {
       }
       const data = await request<Proof>("proof/" + d.id);
       setProof(data);
+      const ok =
+        (await verify(d, data)) &&
+        (!receipt || data.receipts.includes(receipt));
+      setVerified(ok);
       setResult(
-        (await verify(d, data)) && (!receipt || data.receipts.includes(receipt))
+        ok
           ? receipt
             ? "Verified. The original commitment matches and your saved receipt is on the roster. " +
               (receipt === d.winner
@@ -228,6 +248,7 @@ function Validate({ d }: { d: Campaign }) {
             accept=".json,application/json"
             disabled={checking}
             onChange={(e) => {
+              setVerified(false);
               setResult("");
               setSaved(e.currentTarget.files?.[0]);
             }}
@@ -242,6 +263,9 @@ function Validate({ d }: { d: Campaign }) {
         Verify result
       </button>
       <p role="status">{result}</p>
+      {verified && proof && (
+        <Reveal count={d.count} position={proof.position} />
+      )}
       {proof && (
         <details>
           <summary>Inspect public proof</summary>
@@ -292,13 +316,19 @@ export function Detail({
         <strong>
           {d.count} of {d.capacity} spots taken
         </strong>
-        <progress value={d.count} max={d.capacity} />
+        <progress aria-label="Spots taken" value={d.count} max={d.capacity} />
         <p>
           Deadline · {when(d.ends)}
           <br />
           Closes at capacity or the deadline. One equal chance per receipt. No
           purchase or real prize.
         </p>
+        {d.state === "open" && (
+          <p className="odds">
+            At capacity, each receipt has a 1 in {d.capacity} chance. If fewer
+            enter, the final odds improve.
+          </p>
+        )}
         {d.mine && (
           <>
             <h2>

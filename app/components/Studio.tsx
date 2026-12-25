@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
+  Play,
   Ticket,
   ShieldCheck,
   ArrowRight,
@@ -23,6 +24,7 @@ import {
   type AdminData,
 } from "./common";
 import { Auth, Profile, Support } from "./Account";
+import DrawLab from "./Reveal";
 import Admin from "./Admin";
 import Policies from "./Policies";
 const menu = [
@@ -87,12 +89,19 @@ function Catalog({
               <br />
               This preview has no real prizes.
             </p>
-            <Link className="btn lime" href="/fairness">
-              How it works <ArrowRight size={17} />
-            </Link>
+            <div className="tryLinks">
+              <Link className="btn lime" href="/try">
+                <Play size={16} fill="currentColor" />
+                Try a draw
+              </Link>
+              <Link href="/fairness">
+                How it works <ArrowRight size={16} />
+              </Link>
+            </div>
           </div>
           <div aria-hidden="true" className="poster">
-            <div className="sun">✳︎</div>
+            <div className="sun" />
+            <div className="ghostTicket ticket" />
             <div className="ticket">
               <div className="row">
                 <span>heydraw</span>
@@ -174,7 +183,21 @@ function Catalog({
               ? "Completed draws and verification records appear here."
               : "Browse open draws or change your filters."}
           </p>
-          <Link href="/">Browse all draws</Link>
+          {query || theme !== "All" ? (
+            <button
+              className="outline"
+              onClick={() => {
+                setQuery("");
+                setTheme("All");
+              }}
+            >
+              Clear filters
+            </button>
+          ) : (
+            <Link href={page === "results" ? "/try" : "/"}>
+              {page === "results" ? "Try a sample result" : "Browse all draws"}
+            </Link>
+          )}
         </div>
       )}
     </>
@@ -205,6 +228,13 @@ export default function Studio({ page }: { page: string }) {
     }
   }, [page]);
   useEffect(() => {
+    document.title =
+      (page.startsWith("draw/")
+        ? "Draw details"
+        : (menu.find((m) => m[0] === page)?.[1] ??
+          (page === "try"
+            ? "Try a draw"
+            : page[0].toUpperCase() + page.slice(1)))) + " · Heydraw";
     const update = () => {
       if (!document.hidden && !pending.current) void refresh();
     };
@@ -218,7 +248,7 @@ export default function Studio({ page }: { page: string }) {
       window.removeEventListener("focus", update);
       window.removeEventListener("pageshow", update);
     };
-  }, [refresh]);
+  }, [page, refresh]);
   const act: Act = async (action, body = {}, message = "") => {
     if (pending.current) return false;
     pending.current = true;
@@ -274,6 +304,7 @@ export default function Studio({ page }: { page: string }) {
           </button>
         </section>
       );
+    if (page === "try") return <DrawLab />;
     if (policies.some((p) => p === page))
       return (
         <>
@@ -324,6 +355,9 @@ export default function Studio({ page }: { page: string }) {
   }
   return (
     <>
+      <a className="skip" href="#main">
+        Skip to content
+      </a>
       <header>
         <div className="bound head">
           <Link className="logo" href="/">
@@ -362,7 +396,7 @@ export default function Studio({ page }: { page: string }) {
           </div>
         </div>
       </header>
-      <main className="bound">
+      <main id="main" className="bound">
         {state?.temporary && (
           <div className="temporary">
             Temporary preview · Free hosting may reset accounts, entries and
@@ -394,7 +428,9 @@ export default function Studio({ page }: { page: string }) {
             )}
           </div>
         )}
-        <div inert={busy}>{content()}</div>
+        <div inert={busy} aria-busy={busy}>
+          {content()}
+        </div>
       </main>
       <footer className="bound">
         <div className="row wrap">
@@ -411,6 +447,7 @@ export default function Studio({ page }: { page: string }) {
           </button>
         </div>
         <div className="foot">
+          <Link href="/try">Try a draw</Link>
           {policies.map((p) => (
             <Link key={p} href={"/" + p}>
               {p}
