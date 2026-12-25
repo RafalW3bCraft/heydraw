@@ -1,6 +1,6 @@
 # Heydraw
 
-Free practice draws with account-bound receipts and a browser-verifiable result. Target domain [heydraw.cv](https://heydraw.cv). Contact **info@heydraw.cv**.
+Free practice draws with account-bound receipts and a browser-verifiable result. [Live practice site](https://heydraw.onrender.com) · Target domain [heydraw.cv](https://heydraw.cv). Contact **info@heydraw.cv**.
 
 **Preview only.** Product drawings are illustrations. There are no physical prizes, paid entries, purchase requirements or cash awards. The catalog starts with zero entrants. Accounts use pseudonyms and recovery codes. One account does not prove a person's identity.
 
@@ -40,7 +40,7 @@ Register your own operator account, retain its recovery code privately, then ope
 
 ## Operations
 
-The admin panel manages campaigns, reviews recent events and replies to private support requests. Drafts have immutable terms. Cancel an empty campaign with a public reason or pause new entries. Deadlines remain binding. Public proofs are published only for completed draws. Store an offline copy of your receipt and commitment. See [API](docs/API.md) and [release plan](docs/PRODUCT_PLAN.md).
+The admin panel manages campaigns, reviews recent events and replies to private support requests. Drafts have immutable terms. Cancel an empty campaign with a public reason or pause new entries. Deadlines remain binding. Public proofs are published only for completed draws. Use Download receipt to store an offline copy of your receipt and commitment. After close, use Compare a saved receipt and Verify result to check it in your browser. See [API](docs/API.md) and [release plan](docs/PRODUCT_PLAN.md).
 
 ## License
 

@@ -1,7 +1,7 @@
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { randomBytes } from "node:crypto";
-import { mkdtemp, rm } from "node:fs/promises";
+import { createHash, randomBytes } from "node:crypto";
+import { mkdtemp, rm, readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawn } from "node:child_process";
@@ -19,8 +19,8 @@ const adminKey = randomBytes(32).toString("hex"),
   password = randomBytes(18).toString("hex");
 const base = "http://127.0.0.1:3111";
 let browser, server, operator, member, other, draw;
-async function start() {
-  server = spawn(
+async function launch(port) {
+  const server = spawn(
     process.execPath,
     [
       "node_modules/next/dist/bin/next",
@@ -28,7 +28,7 @@ async function start() {
       "-H",
       "127.0.0.1",
       "-p",
-      "3111",
+      String(port),
     ],
     {
       stdio: ["ignore", "ignore", "inherit"],
@@ -46,16 +46,20 @@ async function start() {
   for (let i = 0; i < 100; i++) {
     if (server.exitCode !== null) throw Error("Server exited");
     try {
-      if ((await fetch(base + "/api/health/ready")).ok) return;
+      if ((await fetch("http://127.0.0.1:" + port + "/api/health/ready")).ok)
+        return server;
     } catch {}
     await delay(100);
   }
   throw Error("Server did not become ready");
 }
-async function stop() {
-  if (server && server.exitCode === null) {
-    const exited = once(server, "exit");
-    server.kill();
+async function start() {
+  server = await launch(3111);
+}
+async function stop(child = server) {
+  if (child && child.exitCode === null) {
+    const exited = once(child, "exit");
+    child.kill();
     await exited;
   }
 }
@@ -70,11 +74,11 @@ after(async () => {
   await stop();
   await rm(dir, { recursive: true, force: true });
 });
-async function api(action, user, body, status = 200) {
-  const r = await fetch(base + "/api/" + action, {
+async function api(action, user, body, status = 200, origin = base) {
+  const r = await fetch(origin + "/api/" + action, {
     method: body ? "POST" : "GET",
     headers: {
-      Origin: base,
+      Origin: origin,
       "Content-Type": "application/json",
       "X-Heydraw": "1",
       Cookie: user?.cookie || "",
@@ -167,7 +171,12 @@ test("register, login, logout, recovery and password rotation", async () => {
 });
 test("one-time operator enrollment, protected controls and support", async () => {
   operator = await register("operator_test");
+  const participant = await register("practice_member");
+  await enter((await api("state")).draws.at(-1), participant);
+  await api("setup", participant, { current: password, code: adminKey }, 409);
   await api("setup", operator, { current: password, code: adminKey });
+  await api("setup", other, { current: password, code: adminKey }, 409);
+  await enter((await api("state")).draws[0], operator, 403);
   await api("admin", member, null, 403);
   await api("create", member, {}, 403);
   await api("support", member, { body: "Please help me read my receipt" });
@@ -213,11 +222,31 @@ test("one remaining spot accepts one request and survives restart", async () => 
   await enter(d, member);
   const users = await Promise.all([register("lucky_a"), register("lucky_b")]);
   users.push(other, await register("lucky_c"), await register("lucky_d"));
-  const responses = await Promise.all(users.map((u) => enter(d, u, 0)));
-  assert.deepEqual(
-    responses.map((r) => r.status).sort(),
-    [200, 409, 409, 409, 409],
-  );
+  // Two production processes share the isolated PostgreSQL test database.
+  // Each of five members retries twenty times for the one remaining place.
+  const second = db ? await launch(3112) : null;
+  try {
+    const responses = await Promise.all(
+      Array.from({ length: 100 }, async (_, i) => {
+        const user = users[i % users.length];
+        const r = await api(
+          "enter",
+          user,
+          { id: d.id, accepted: true, commitment: d.commitment },
+          0,
+          second && i % 2 ? "http://127.0.0.1:3112" : base,
+        );
+        return { user, ...r };
+      }),
+    );
+    const accepted = responses.filter((r) => r.status === 200);
+    assert.equal(accepted.length, 20);
+    assert.equal(new Set(accepted.map((r) => r.user)).size, 1);
+    assert.equal(new Set(accepted.map((r) => r.receipt)).size, 1);
+    assert.equal(responses.filter((r) => r.status === 409).length, 80);
+  } finally {
+    if (second) await stop(second);
+  }
   const record = await api("proof/" + d.id);
   await stop();
   await start();
@@ -229,20 +258,56 @@ test("empty draw cancellation and deadline close for a partial roster", async ()
   await api("cancel", operator, { id: empty.id, reason: "Test cancelled" });
   const d = await create("Past deadline");
   await enter(d, member);
-  // Isolated fixture simulates a clock passing the deadline.
+  // Build an expired fixture with a matching commitment so proof verification
+  // exercises the deadline path without sleeping for a minute.
+  const expiredCommitment = (secret) =>
+    createHash("sha256")
+      .update(
+        JSON.stringify([
+          "heydraw-1",
+          d.id,
+          d.title,
+          d.description,
+          d.capacity,
+          1,
+          d.theme,
+          d.rules,
+          secret,
+        ]),
+      )
+      .digest("hex");
   if (db) {
     const client = new pg.Client({ connectionString: db });
     await client.connect();
-    await client.query("UPDATE campaigns SET ends=1 WHERE id=$1", [d.id]);
+    const row = (
+      await client.query("SELECT secret FROM campaigns WHERE id=$1", [d.id])
+    ).rows[0];
+    await client.query(
+      "UPDATE campaigns SET ends=1,commitment=$2 WHERE id=$1",
+      [d.id, expiredCommitment(row.secret)],
+    );
     await client.end();
   } else {
     const store = new DatabaseSync(file);
-    store.prepare("UPDATE campaigns SET ends=1 WHERE id=?").run(d.id);
+    const row = store
+      .prepare("SELECT secret FROM campaigns WHERE id=?")
+      .get(d.id);
+    store
+      .prepare("UPDATE campaigns SET ends=1,commitment=? WHERE id=?")
+      .run(expiredCommitment(row.secret), d.id);
     store.close();
   }
   const state = await api("state");
   assert.equal(state.draws.find((x) => x.id === d.id).state, "closed");
   assert.equal(state.draws.find((x) => x.id === empty.id).state, "cancelled");
+  const p = await browser.newPage();
+  try {
+    await p.goto(base + "/draw/" + d.id);
+    await p.getByRole("button", { name: "Verify result" }).click();
+    await p.getByText(/Verified. The roster/).waitFor({ timeout: 8000 });
+  } finally {
+    await p.close();
+  }
 });
 test("mobile browser signs up, saves a draw, enters and changes settings", async (t) => {
   const p = await browser.newPage({ viewport: { width: 390, height: 850 } });
@@ -331,6 +396,56 @@ test("admin browser creates, publishes and pauses a new campaign", async (t) => 
   await card.getByRole("button", { name: "Publish" }).click();
   await card.getByRole("button", { name: "Pause" }).click();
   await card.getByRole("button", { name: "Resume" }).waitFor();
+});
+test("download a receipt before close and compare it anonymously after close", async (t) => {
+  const d = await create("Portable receipt");
+  const p = await browser.newPage({ viewport: { width: 375, height: 800 } });
+  t.after(() => p.close());
+  p.setDefaultTimeout(8000);
+  await p.goto(base + "/login?draw=" + d.id);
+  await p.locator("[name=handle]").fill(member.handle);
+  await p.locator("[name=password]").fill(password);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.getByRole("checkbox").check();
+  await p.getByRole("button", { name: "Enter free draw" }).click();
+  const wait = p.waitForEvent("download");
+  await p.getByRole("button", { name: "Download receipt" }).click();
+  const file = await wait;
+  const copy = JSON.parse(await readFile(await file.path(), "utf8"));
+  assert.equal(copy.commitment, d.commitment);
+  assert.equal(copy.receipt, (await enter(d, member)).receipt);
+  assert.ok(!copy.secret && !copy.handle);
+  await enter(d, other);
+  await p.context().clearCookies();
+  await p.reload();
+  await p.getByText("Compare a saved receipt").click();
+  const check = async (contents, expected) => {
+    await p
+      .getByLabel("Receipt file")
+      .setInputFiles({
+        name: "receipt.json",
+        mimeType: "application/json",
+        buffer: Buffer.from(contents),
+      });
+    await p.getByRole("button", { name: "Verify result" }).click();
+    await p.getByText(expected).waitFor();
+  };
+  await check("bad file", /Choose an original/);
+  await check(
+    JSON.stringify({ ...copy, commitment: "wrong draw" }),
+    /does not match/,
+  );
+  await check(
+    JSON.stringify({ ...copy, receipt: "0".repeat(32) }),
+    /Verification failed/,
+  );
+  await check(
+    JSON.stringify(copy),
+    /Verified. The original commitment matches/,
+  );
+  assert.ok(
+    await p.evaluate(() => document.documentElement.scrollWidth <= innerWidth),
+  );
 });
 test("account closure clears sessions while retaining receipts", async () => {
   const prior = { ...member };

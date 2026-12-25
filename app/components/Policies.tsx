@@ -67,7 +67,7 @@ const pages: Record<string, [string, string][]> = {
   fairness: [
     [
       "Before you join",
-      "The server creates a private random seed and publishes a SHA-256 commitment covering that seed, the draw ID, title, description, capacity, deadline, category and rules version. Save the commitment and your receipt separately.",
+      "The server creates a private random seed and publishes a SHA-256 commitment covering that seed, the draw ID, title, description, capacity, deadline, category and rules version. Use Download receipt after entering. Keep the file private. It includes the original commitment.",
     ],
     [
       "When entries close",
@@ -75,7 +75,7 @@ const pages: Record<string, [string, string][]> = {
     ],
     [
       "Verify a result",
-      "Open Results, choose a draw and run Verify result. Your browser checks the commitment, list length, receipt uniqueness, roster hash, position, winner and your receipt if signed in. Compare the published commitment with the one you saved.",
+      "Open Results, choose a draw and run Verify result. Your browser checks the commitment, list length, receipt uniqueness, roster hash, position, winner and your receipt if signed in. To compare the original commitment and confirm inclusion, open Compare a saved receipt, select your saved file and choose Verify result. The file is read locally.",
     ],
     [
       "What this establishes",

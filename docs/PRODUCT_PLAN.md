@@ -2,7 +2,7 @@
 
 ## Free preview
 
-The current release supports anonymous browsing, member registration, seven-day sessions, one-time recovery, profile changes, sign-out on other devices, support, saved items, practice entries and downloadable-by-copy receipt data. Administrators create, publish, pause and resume campaigns. Results can be checked from the browser using the public roster. The hosted target is a free Render service in Singapore with a separate free Neon project and heydraw.cv.
+The current release supports anonymous browsing, member registration, seven-day sessions, one-time recovery, profile changes, sign-out on other devices, support, saved items, practice entries and downloadable receipts with local comparison. Administrators create, publish, pause and resume campaigns. Results can be checked from the browser using the public roster. The [live preview](https://heydraw.onrender.com) runs on Render Free in Singapore with a separate Neon Free project. Confirm DNS and TLS for heydraw.cv before advertising the custom address. Verify mailbox delivery separately.
 
 ## Before public prize campaigns
 

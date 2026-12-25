@@ -131,21 +131,85 @@ export function Card({
     </article>
   );
 }
+function downloadReceipt(d: Campaign) {
+  const { id, title, description, capacity, ends, theme, rules, commitment } =
+    d;
+  const copy = {
+    format: "heydraw-1",
+    id,
+    title,
+    description,
+    capacity,
+    ends,
+    theme,
+    rules,
+    commitment,
+    receipt: d.mine,
+  };
+  const url = URL.createObjectURL(
+    new Blob([JSON.stringify(copy, null, 2)], { type: "application/json" }),
+  );
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = "heydraw-" + id + ".json";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30000);
+}
+
 function Validate({ d }: { d: Campaign }) {
   const [proof, setProof] = useState<Proof>();
   const [result, setResult] = useState("");
+  const [saved, setSaved] = useState<File>();
+  const [checking, setChecking] = useState(false);
   async function run() {
+    if (checking) return;
+    setChecking(true);
+    setProof(undefined);
     setResult("Checking…");
     try {
+      let receipt = "";
+      if (saved) {
+        try {
+          if (saved.size > 8192) throw Error();
+          const copy = JSON.parse(await saved.text());
+          if (
+            copy.format !== "heydraw-1" ||
+            typeof copy.receipt !== "string" ||
+            !/^[0-9a-f]{32}$/.test(copy.receipt)
+          )
+            throw Error();
+          if (
+            copy.id !== d.id ||
+            copy.commitment !== d.commitment ||
+            (d.mine && copy.receipt !== d.mine)
+          ) {
+            setResult(
+              "The saved receipt does not match this draw or your entry. Check the file or contact support.",
+            );
+            return;
+          }
+          receipt = copy.receipt;
+        } catch {
+          setResult("Choose an original Heydraw receipt file.");
+          return;
+        }
+      }
       const data = await request<Proof>("proof/" + d.id);
       setProof(data);
       setResult(
-        (await verify(d, data))
-          ? "Verified. The roster and winning receipt match."
+        (await verify(d, data)) && (!receipt || data.receipts.includes(receipt))
+          ? receipt
+            ? "Verified. The original commitment matches and your saved receipt is on the roster. " +
+              (receipt === d.winner
+                ? "Your receipt was selected."
+                : "A different receipt was selected.")
+            : "Verified. The roster and winning receipt match."
           : "Verification failed. Please contact support.",
       );
     } catch {
       setResult("Could not verify. Retry in a secure browser.");
+    } finally {
+      setChecking(false);
     }
   }
   return (
@@ -155,7 +219,28 @@ function Validate({ d }: { d: Campaign }) {
       <p>
         Closed {when(d.closed!)} · {d.reason}
       </p>
-      <button onClick={run}>Verify result</button>
+      <details>
+        <summary>Compare a saved receipt</summary>
+        <label>
+          Receipt file (optional)
+          <input
+            type="file"
+            accept=".json,application/json"
+            disabled={checking}
+            onChange={(e) => {
+              setResult("");
+              setSaved(e.currentTarget.files?.[0]);
+            }}
+          />
+        </label>
+        <small>
+          The file stays in this browser. Choose Verify result to compare it
+          with the public proof.
+        </small>
+      </details>
+      <button disabled={checking} onClick={run}>
+        Verify result
+      </button>
       <p role="status">{result}</p>
       {proof && (
         <details>
@@ -220,6 +305,13 @@ export function Detail({
               <CheckCircle size={20} /> Your receipt
             </h2>
             <code>{d.mine}</code>
+            <button className="outline" onClick={() => downloadReceipt(d)}>
+              Download receipt
+            </button>
+            <p className="fine">
+              Save this private file before closing to compare the commitment
+              and receipt with the final result.
+            </p>
           </>
         )}
         {d.mine && d.mine === d.winner && (
@@ -240,7 +332,7 @@ export function Detail({
           </div>
         )}
         {d.winner ? (
-          <Validate d={d} />
+          <Validate key={d.id} d={d} />
         ) : d.state === "open" && !d.mine ? (
           user ? (
             user.role === "admin" ? (

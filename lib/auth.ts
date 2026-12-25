@@ -261,6 +261,15 @@ export async function auth(
         403,
         "Administrator setup is unavailable or the code is incorrect.",
       );
+      const [entry] = await q(
+        "SELECT receipt FROM tickets WHERE member=? LIMIT 1",
+        me.id,
+      );
+      check(
+        !entry,
+        409,
+        "Use a separate administrator account with no draw entries.",
+      );
       const [used] = await q(
         "INSERT INTO setup VALUES('admin') ON CONFLICT DO NOTHING RETURNING id",
       );
