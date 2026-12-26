@@ -1860,3 +1860,153 @@ form button:disabled {
     gap: 5px;
   }
 }
+.photoStage {
+  position: relative;
+  overflow: hidden;
+}
+.card .photoStage > a,
+.gallery .cover {
+  display: block;
+}
+.photoStage .pager,
+dialog .pager {
+  display: flex;
+  position: absolute;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  align-items: center;
+  gap: 3px;
+  padding: 2px;
+  background: #fffffff5;
+  border-radius: 32px;
+  box-shadow: 0 1px 10px #0002;
+  color: var(--ink);
+  font-size: 0.82rem;
+  font-weight: 750;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.pager button {
+  position: static;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  border-radius: 50%;
+  width: 38px;
+  min-height: 38px;
+}
+.pager button:hover {
+  background: var(--light);
+  transform: none;
+}
+.pager button:focus-visible,
+.photoStage a:focus-visible {
+  outline-offset: -4px;
+}
+.gallery .photoStage,
+.gallery dialog {
+  touch-action: pan-y pinch-zoom;
+}
+.gallery dialog img {
+  object-fit: contain;
+  max-height: 92dvh;
+}
+.gallery .cover img {
+  aspect-ratio: 1;
+  object-fit: contain;
+}
+.drawTools {
+  margin-bottom: 18px;
+}
+.drawTools a {
+  text-decoration: none;
+}
+.jump {
+  display: block;
+  margin: -4px 0 22px;
+  font-size: 0.94rem;
+  text-underline-offset: 4px;
+}
+#response {
+  scroll-margin-top: 90px;
+}
+.drawDetails .proofInfo {
+  padding: 16px 20px;
+  margin-top: 20px;
+}
+.team summary {
+  font-size: 1.1rem;
+}
+.team summary svg {
+  vertical-align: text-bottom;
+}
+.team form {
+  max-width: 580px;
+}
+.photoChoices > div {
+  display: flex;
+  flex-direction: column;
+  text-align: center;
+  align-items: center;
+  gap: 2px;
+}
+.photoChoices > div > strong,
+.photoChoices .plain {
+  font-size: 0.8rem;
+  padding: 5px 7px;
+  line-height: 26px;
+  min-height: 36px;
+  color: var(--ink);
+}
+.photoChoices .plain {
+  background: white;
+  text-decoration: underline;
+}
+.photoChoices > div:first-child .removePhoto {
+  border-color: var(--ink);
+}
+.photoEdit {
+  margin-bottom: 16px;
+}
+.photoEdit a {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 0.91rem;
+}
+.photoEdit img {
+  border-radius: 9px;
+  object-fit: cover;
+}
+.photoEdit form {
+  border: 1px solid var(--line);
+  padding: 14px;
+  border-radius: 16px;
+}
+@media (max-width: 850px) {
+  .drawDetails > div:first-child {
+    display: contents;
+  }
+  .drawDetails .proofInfo {
+    order: 2;
+    margin-top: 0;
+  }
+  .drawDetails .gallery,
+  .drawDetails > article {
+    margin-bottom: 0;
+  }
+  .drawDetails {
+    gap: 14px;
+  }
+  .drawDetails .gallery .cover img {
+    max-height: 47dvh;
+  }
+  .gallery .thumbs {
+    margin-top: 10px;
+  }
+  .gallery .thumbs img {
+    width: 48px;
+    height: 48px;
+  }
+}

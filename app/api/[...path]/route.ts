@@ -5,7 +5,16 @@ import { desk, operations } from "@/lib/claims";
 import { contact, flush, mailReady, sendDecision } from "@/lib/mail";
 import { NextRequest, NextResponse, after } from "next/server";
 import { ZodError } from "zod";
-import { auth, check, digest, limit, Problem, ttl, who } from "@/lib/auth";
+import {
+  owner,
+  auth,
+  check,
+  digest,
+  limit,
+  Problem,
+  ttl,
+  who,
+} from "@/lib/auth";
 import { tx, temporary, now } from "@/lib/db";
 import { change, list, prepare, proof } from "@/lib/draws";
 
@@ -98,6 +107,12 @@ export async function GET(req: NextRequest) {
           "SELECT * FROM messages ORDER BY CASE WHEN answer IS NULL THEN 0 ELSE 1 END,at_time DESC LIMIT 60",
         );
         return send({
+          team: (await owner(q, user))
+            ? await q(
+                "SELECT id,handle,joined,role FROM members WHERE role='admin' AND id<>? ORDER BY handle",
+                user.id,
+              )
+            : null,
           stats,
           events,
           messages,
@@ -175,7 +190,7 @@ async function read(req: NextRequest) {
     (
       await raw(
         req,
-        req.nextUrl.pathname === "/api/create"
+        ["/api/create", "/api/draft-photos"].includes(req.nextUrl.pathname)
           ? 2800000
           : req.nextUrl.pathname === "/api/profile"
             ? 135000
@@ -262,6 +277,7 @@ export async function POST(req: NextRequest) {
         "password",
         "revoke",
         "setup",
+        "team-access",
         "remove",
         "claim",
       ].includes(action)

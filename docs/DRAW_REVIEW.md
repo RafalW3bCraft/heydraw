@@ -22,11 +22,13 @@ The guide simulates full, partial, single-entry, empty, paused and cancelled sta
 | See a personal receipt and acknowledge a selected result | No | Own only | No participation |
 | Create, publish, pause or resume | No | No | Yes, when state permits |
 | Cancel an empty draw with a reason | No | No | Yes |
-| Promote account | No | One-time setup with password, private operator code and no prior entries | No role editor |
+| Change a cover, add or remove photos | No | No | Drafts only |
+| Become original owner | No | One-time setup with password, private operator code and no prior entries | No |
+| Grant or revoke admin access | No | No | Original owner only, with password confirmation |
 | Close own account | No | Password and username confirmation, receipts retained | No self-removal |
 | Edit accepted tickets, change fixed terms, cancel after entry, choose a winner or reroll | No | No | No |
 
-Role checks run on the server. Public result proofs reveal random receipt IDs. Keep the mapping to members private. Owner enrollment is separate from registration. A future production team should split publishing, support and independent review, require MFA, document revocation and audit high-impact actions.
+Role checks run on the server. Public result proofs reveal random receipt IDs. Keep the mapping to members private. Owner enrollment is separate from registration. Only the account recorded by the original setup can manage other administrators. Open **Admin → Admin access**, check the exact username with the account holder and choose **Review access**. Use a separate account with no entries. Confirm the change with the owner's password. Each change is logged and signs the affected account out on every device. After revocation that account can only enter draws created after the revocation. Delegation gives full operational access, including private support and claims. A future production team should separate publishing, support and independent review and require MFA.
 
 ## Alternatives considered
 

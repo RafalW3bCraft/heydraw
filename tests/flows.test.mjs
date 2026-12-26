@@ -784,15 +784,50 @@ test("admin photo gallery, draft privacy, Hindi listing, original value and prod
   await click("Create draft");
   const card = p.locator("article").filter({ hasText: "Gallery test" });
   await card.waitFor();
-  const d = (await api("state", operator)).draws.find(
+  let d = (await api("state", operator)).draws.find(
     (x) => x.title === "Gallery test",
   );
   const product = JSON.parse(d.product);
   assert.equal(product.images.length, 2);
+  const first = d.commitment;
+  await api(
+    "draft-photos",
+    member,
+    { id: d.id, commitment: first, images: [] },
+    403,
+  );
+  await card.getByRole("button", { name: "Edit photos" }).click();
+  assert.equal(await card.getByRole("button", { name: "Publish" }).count(), 0);
+  await card.getByRole("button", { name: "Set cover 2" }).click();
+  await card
+    .locator("input[type=file]")
+    .setInputFiles("public/catalog/lamp.webp");
+  await card.locator(".thumbs img").nth(2).waitFor();
+  await card.getByRole("button", { name: "Remove photo 3" }).click();
+  await card.getByRole("button", { name: "Save photos" }).click();
+  await card.getByRole("button", { name: "Edit photos" }).waitFor();
+  d = (await api("state", operator)).draws.find(
+    (x) => x.title === "Gallery test",
+  );
+  assert.notEqual(d.commitment, first);
+  assert.deepEqual(JSON.parse(d.product).images, [...product.images].reverse());
+  await api(
+    "draft-photos",
+    operator,
+    { id: d.id, commitment: first, images: [] },
+    409,
+  );
+  await api("publish", operator, { id: d.id, commitment: first }, 409);
   const photo = base + "/api/photo/" + d.id + "/" + product.images[0];
   assert.equal((await fetch(photo)).status, 404);
   await card.getByRole("button", { name: "Publish" }).click();
   await card.getByRole("button", { name: "Pause" }).waitFor();
+  await api(
+    "draft-photos",
+    operator,
+    { id: d.id, commitment: d.commitment, images: [] },
+    409,
+  );
   const file = await fetch(photo);
   assert.equal(file.status, 200);
   assert.equal(
@@ -830,6 +865,156 @@ test("admin photo gallery, draft privacy, Hindi listing, original value and prod
   await q.getByRole("button", { name: "नतीजा सत्यापित करें" }).click();
   await q.getByText(/सत्यापन विफल/).waitFor();
 });
+
+test("owner reviews an account, grants and revokes admin access with session sign-out", async (t) => {
+  const u = await register("photo_manager");
+  const p = await browser.newPage({ viewport: { width: 390, height: 860 } });
+  t.after(() => p.close());
+  p.setDefaultTimeout(12000);
+  await p.goto(base + "/login");
+  await p.locator("[name=handle]").fill(operator.handle);
+  await p.locator("[name=password]").fill(password);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.getByRole("link", { name: "Admin", exact: true }).click();
+  const team = p.locator(".team");
+  await team.locator("summary").click();
+  await team.locator("[name=account]").fill(u.handle);
+  await team.locator("form button").click();
+  const change = async (name) => {
+    await team.locator("[name=confirmed]").check();
+    await team.locator("[name=current]").fill(password);
+    await team.getByRole("button", { name, exact: true }).click();
+  };
+  await api("team-lookup", u, { handle: operator.handle }, 403);
+  await api("team-lookup", operator, { handle: operator.handle }, 404);
+  const participant = await api("team-lookup", operator, {
+    handle: other.handle,
+  });
+  await api(
+    "team-access",
+    operator,
+    {
+      id: participant.id,
+      handle: participant.handle,
+      role: "admin",
+      current: password,
+      confirmed: true,
+    },
+    409,
+  );
+  await change("Grant admin access");
+  await p
+    .locator(".toast")
+    .filter({ hasText: "Admin access granted" })
+    .waitFor();
+  await team.locator("form [name=account]").waitFor();
+  assert.equal((await api("state", u)).user, null);
+  await api("login", u, { handle: u.handle, password });
+  const delegated = await api("admin", u);
+  assert.equal(delegated.team, null);
+  assert.ok(delegated.events.some((e) => e.action === "Admin access granted"));
+  await api("team-lookup", u, { handle: other.handle }, 403);
+  await api(
+    "team-access",
+    u,
+    {
+      current: password,
+      handle: operator.handle,
+      role: "member",
+      confirmed: true,
+    },
+    403,
+  );
+  const draft = await api("create", u, {
+    title: "Manager draft",
+    description: "Check delegation",
+    capacity: 4,
+    ends: ends(),
+    theme: "Design",
+  });
+  await api("publish", u, { id: draft.id });
+  const managed = (await api("state", u)).draws.find((d) => d.id === draft.id);
+  await enter(managed, u, 403);
+  await team
+    .locator(".row button")
+    .filter({ hasText: "Review access" })
+    .click();
+  await change("Revoke admin access");
+  await p
+    .locator(".toast")
+    .filter({ hasText: "Admin access revoked" })
+    .waitFor();
+  await team.getByText("No other admins yet.").waitFor();
+  assert.equal((await api("state", u)).user, null);
+  await api("login", u, { handle: u.handle, password });
+  const restored = await api("state", u);
+  assert.equal(restored.user.role, "member");
+  assert.equal(restored.draws.find((d) => d.id === managed.id).restricted, 1);
+  await api("admin", u, null, 403);
+  await enter(managed, u, 403);
+  await api("cancel", operator, { id: draft.id, reason: "End manager test" });
+});
+
+test("catalog photos are independent and can be browsed by keyboard, arrows and swipe", async (t) => {
+  const p = await browser.newPage({
+    viewport: { width: 375, height: 812 },
+    hasTouch: true,
+  });
+  t.after(() => p.close());
+  p.setDefaultTimeout(10000);
+  await p.goto(base);
+  const card = p.locator(".card").filter({ hasText: "Studio headphones" });
+  await card.waitFor();
+  const sources = async () =>
+    p.locator(".cardPhoto").evaluateAll((xs) => xs.map((x) => x.src));
+  const before = await sources();
+  assert.equal(new Set(before).size, 4);
+  await card.getByRole("button", { name: "Next photo" }).click();
+  const after = await sources();
+  assert.equal(after.filter((x, i) => x !== before[i]).length, 1);
+  await card.locator("h2 a").click();
+  await p.locator(".cover").click();
+  await p.keyboard.press("ArrowRight");
+  await p.locator("dialog img").evaluate((i) => i.decode());
+  assert.match(
+    await p.locator("dialog img").getAttribute("src"),
+    /audio-detail/,
+  );
+  await p
+    .getByRole("dialog")
+    .getByRole("button", { name: "Previous photo" })
+    .click();
+  await p.keyboard.press("Escape");
+  assert.match(
+    await p.locator(".cover img").getAttribute("src"),
+    /audio\.webp/,
+  );
+  await p.locator(".cover").evaluate((el) => {
+    for (const [type, x] of [
+      ["touchstart", 240],
+      ["touchend", 50],
+    ]) {
+      const finger = new Touch({
+        identifier: 1,
+        target: el,
+        clientX: x,
+        clientY: 100,
+      });
+      el.dispatchEvent(
+        new TouchEvent(type, {
+          touches: type === "touchstart" ? [finger] : [],
+          changedTouches: [finger],
+          bubbles: true,
+        }),
+      );
+    }
+  });
+  await p.locator('.cover img[src*="audio-detail"]').waitFor();
+  await p.getByText("Go to entry", { exact: false }).click();
+  await p.getByRole("link", { name: "Create account", exact: true }).click();
+  await p.waitForURL(/register\?draw=/);
+});
+
 test("four catalog themes close on schedule, including paused and zero-entry draws", async () => {
   const catalog = (await api("state", member)).draws;
   const sample = (t) => catalog.find((d) => d.title === t);

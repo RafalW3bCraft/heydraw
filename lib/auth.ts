@@ -106,6 +106,33 @@ export async function who(q: Query, session: string, writing = false) {
   }
   return m ?? null;
 }
+// Setup is single-use and writes its activation event in the same transaction.
+// Delegation never transfers the original owner's authority.
+export async function owner(q: Query, m: Member) {
+  return (
+    m.role === "admin" &&
+    (
+      await q(
+        "SELECT id FROM events WHERE action='Administrator activated' AND actor=? AND subject=?",
+        m.id,
+        m.id,
+      )
+    ).length === 1
+  );
+}
+export async function lookupMember(q: Query, m: Member, raw: unknown) {
+  check(await owner(q, m), 403, "Only the site owner can change access.");
+  const [account] = await q<Pick<Member, "id" | "handle" | "joined" | "role">>(
+    "SELECT id,handle,joined,role FROM members WHERE handle=?" + lock,
+    handle.parse(raw),
+  );
+  check(
+    account && account.id !== m.id,
+    404,
+    "Choose another existing account.",
+  );
+  return account;
+}
 async function issue(q: Query, id: string, old: string) {
   const key = token();
   await q(
@@ -205,7 +232,9 @@ export async function auth(
   const [m] = await tx((q) =>
     q<Saved>("SELECT * FROM members WHERE id=?", me.id),
   );
-  if (["password", "remove", "setup", "claim"].includes(action)) {
+  if (
+    ["password", "remove", "setup", "claim", "team-access"].includes(action)
+  ) {
     await limit("confirm/" + me.id, 10);
     check(
       m &&
@@ -224,6 +253,49 @@ export async function auth(
     check(user && user.id === me.id, 401, "Please sign in again.");
     const [current] = await q<Saved>("SELECT * FROM members WHERE id=?", me.id);
     check(m && current.pass === m.pass, 401, "Please sign in again.");
+    if (action === "team-access") {
+      const target = await lookupMember(q, user, body.handle);
+      const role = z.enum(["member", "admin"]).parse(body.role);
+      check(
+        target.id === body.id &&
+          role !== target.role &&
+          body.confirmed === true,
+        409,
+        "Review this account again.",
+      );
+      if (role === "admin") {
+        const [entry] = await q(
+          "SELECT receipt FROM tickets WHERE member=? LIMIT 1",
+          target.id,
+        );
+        check(
+          !entry,
+          409,
+          "Use a separate administrator account with no draw entries.",
+        );
+        // Optional participant emails must not turn into operator notifications.
+        await q("DELETE FROM mail_preferences WHERE member=?", target.id);
+      } else {
+        await q(
+          "DELETE FROM notices WHERE member=? AND (campaign IS NOT NULL OR id LIKE 'incident-%')",
+          target.id,
+        );
+        await q(
+          "DELETE FROM favorites WHERE member=? AND campaign IN (SELECT id FROM campaigns WHERE state='draft')",
+          target.id,
+        );
+      }
+      await q("DELETE FROM decision_codes WHERE member=?", target.id);
+      await q("DELETE FROM sessions WHERE member=?", target.id);
+      await q("UPDATE members SET role=? WHERE id=?", role, target.id);
+      await audit(
+        q,
+        user.id,
+        role === "admin" ? "Admin access granted" : "Admin access revoked",
+        target.id,
+      );
+      return {};
+    }
     if (action === "claim") {
       const { transition } = await import("./claims");
       const outcome = await transition(q, user, body);

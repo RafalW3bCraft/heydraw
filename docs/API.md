@@ -12,6 +12,9 @@ All JSON responses are private and uncached. The application uses same-origin JS
 | POST profile, revoke, password, remove | Edit nickname and alerts, revoke other sessions, rotate password and recovery code, or close a member account. |
 | POST setup | One-time role enrollment with current password and deployment code |
 | POST favorite, enter, acknowledge | Set saved state, submit accepted rules and the commitment for a campaign ID, or acknowledge your selected receipt. A repeated entry returns the original receipt. |
+| POST team-lookup | Original owner only. Supply an exact handle to review a different account's id, handle, role and join time. |
+| POST team-access | Original owner only. Supply the reviewed id and handle, desired role (admin or member), current owner password in current and confirmed set to true. Changes are logged and end the target's sessions. Accounts with entries cannot become admins. |
+| POST draft-photos | Admin only. Supply id, current commitment and ordered images. Each item must be a retained digest from this draft or a new JPEG data URL. The first image becomes the cover. Returns the updated commitment, required for publishing or resuming an edited draw. |
 | POST create, publish, pause, cancel | Admin lifecycle. Capacity from 2 to 10,000. Deadline as UTC epoch seconds within 90 days. Publish resumes paused draws. Only empty campaigns can be cancelled. |
 | POST support, reply | Private member question and operator reply |
 
@@ -19,7 +22,7 @@ All JSON responses are private and uncached. The application uses same-origin JS
 
 GET state includes the account language. GET state?profile=1 includes the signed-in user's private profile. POST profile takes the existing nickname and alerts plus optional language (en or hi), fullName, address, city, postal, country and avatar. An empty avatar clears it. POST register accepts an optional language. The form compresses images in the browser before submission. Supply JPEG data URLs, up to 120,000 characters for avatars or 450,000 per product photo. The service re-encodes each image as WebP and drops metadata.
 
-POST create supports a description up to 1,500 characters, brand, specs, original, retail, currency (INR, USD, GBP, EUR), titleHi, descriptionHi, specsHi and images (at most six). Prices are decimal strings with up to two fractional digits. Price fields are optional. When there is a real award its official value controls the retail price. Total request bounds are 2,800,000 bytes for creation, 135,000 for profile and 8,192 for other standard forms.
+POST create supports a description up to 1,500 characters, brand, specs, original, retail, currency (INR, USD, GBP, EUR), titleHi, descriptionHi, specsHi and images (at most six). Prices are decimal strings with up to two fractional digits. Price fields are optional. When there is a real award its official value controls the retail price. Total request bounds are 2,800,000 bytes for creation or draft photo changes, 135,000 for profile and 8,192 for other standard forms.
 
 GET photo/{campaign UUID}/{digest} serves WebP bytes. Only administrators may see unpublished media. Published product photos are publicly cacheable. Compare the SHA-256 of the returned bytes with the corresponding image identifier in the product string to check a photo independently. The result verifier compares the committed identifiers as part of the listing. It does not fetch every photo. Presentation-only catalog examples have no product string.
 

@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef, useContext } from "react";
-import { ZoomIn, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, ZoomIn, X } from "lucide-react";
 import Image from "next/image";
 import { productOf } from "@/lib/products";
 import type { Campaign } from "@/lib/proof";
@@ -34,6 +34,39 @@ export function useProduct(d: Campaign) {
   };
 }
 
+export function PhotoPager({
+  index,
+  count,
+  select,
+}: {
+  index: number;
+  count: number;
+  select: (index: number) => void;
+}) {
+  const t = useText();
+  if (count < 2) return null;
+  return (
+    <div className="pager">
+      <button
+        type="button"
+        onClick={() => select((index + count - 1) % count)}
+        aria-label={t("Previous photo")}
+      >
+        <ChevronLeft size={19} />
+      </button>
+      <span aria-live="polite">
+        {index + 1} / {count}
+      </span>
+      <button
+        type="button"
+        onClick={() => select((index + 1) % count)}
+        aria-label={t("Next photo")}
+      >
+        <ChevronRight size={19} />
+      </button>
+    </div>
+  );
+}
 export function Gallery({
   photos,
   title,
@@ -43,24 +76,55 @@ export function Gallery({
 }) {
   const [selected, select] = useState(0);
   const dialog = useRef<HTMLDialogElement>(null);
+  const gesture = useRef<{ x: number; y: number } | null>(null);
   const t = useText();
   const alt = title + " · " + (selected + 1) + " / " + photos.length;
+  const move = (diff: number) =>
+    select((i) => (i + diff + photos.length) % photos.length);
+  const pager = (
+    <PhotoPager count={photos.length} index={selected} select={select} />
+  );
   return (
-    <div className="gallery">
-      <button
-        className="cover"
-        onClick={() => dialog.current?.showModal()}
-        aria-label={t("Zoom photo")}
-      >
-        <Image
-          unoptimized
-          src={photos[selected]}
-          width={620}
-          height={620}
-          alt={alt}
-        />
-        <ZoomIn size={42} />
-      </button>
+    <div
+      className="gallery"
+      onKeyDown={(e) => {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          move(e.key === "ArrowRight" ? 1 : -1);
+        }
+      }}
+      onTouchStart={(e) => {
+        const p = e.touches[0];
+        gesture.current =
+          e.touches.length === 1 ? { x: p.clientX, y: p.clientY } : null;
+      }}
+      onTouchEnd={(e) => {
+        const start = gesture.current;
+        gesture.current = null;
+        if (!start) return;
+        const dx = e.changedTouches[0].clientX - start.x,
+          dy = e.changedTouches[0].clientY - start.y;
+        if (Math.abs(dx) > 50 && Math.abs(dx) > Math.abs(dy) * 1.5)
+          move(dx < 0 ? 1 : -1);
+      }}
+    >
+      <div className="photoStage">
+        <button
+          className="cover"
+          onClick={() => dialog.current?.showModal()}
+          aria-label={t("Zoom photo")}
+        >
+          <Image
+            unoptimized
+            src={photos[selected]}
+            width={620}
+            height={620}
+            alt={alt}
+          />
+          <ZoomIn size={42} />
+        </button>
+        {pager}
+      </div>
       <div className="thumbs">
         {photos.map((src, i) => (
           <button
@@ -74,7 +138,11 @@ export function Gallery({
         ))}
       </div>
       <dialog ref={dialog} aria-label={title}>
-        <button aria-label={t("Close")} onClick={() => dialog.current?.close()}>
+        <button
+          className="dismissPhoto"
+          aria-label={t("Close")}
+          onClick={() => dialog.current?.close()}
+        >
           <X />
         </button>
         <Image
@@ -84,6 +152,7 @@ export function Gallery({
           height={1200}
           alt={alt}
         />
+        {pager}
       </dialog>
     </div>
   );
@@ -196,18 +265,36 @@ export function Upload({
       </small>
       {busy && <span role="status">{tr("Preparing photos…")}</span>}
       {error && <p role="alert">{tr(error)}</p>}
-      <div className="thumbs">
+      <div className={"thumbs" + (single ? "" : " photoChoices")}>
         {values.map((src, i) => (
-          <button
-            key={src}
-            type="button"
-            disabled={busy}
-            onClick={() => update(values.filter((_, j) => i !== j))}
-            aria-label={tr("Remove photo") + " " + (i + 1)}
-          >
-            <Image unoptimized src={src} alt="" width={64} height={64} />
-            <X size={18} />
-          </button>
+          <div key={src}>
+            <button
+              className="removePhoto"
+              type="button"
+              disabled={busy}
+              onClick={() => update(values.filter((_, j) => i !== j))}
+              aria-label={tr("Remove photo") + " " + (i + 1)}
+            >
+              <Image unoptimized src={src} alt="" width={76} height={76} />
+              <X size={20} />
+            </button>
+            {!single &&
+              (i === 0 ? (
+                <strong>{tr("Cover")}</strong>
+              ) : (
+                <button
+                  className="plain"
+                  type="button"
+                  disabled={busy}
+                  onClick={() =>
+                    update([src, ...values.filter((_, j) => i !== j)])
+                  }
+                  aria-label={tr("Set cover") + " " + (i + 1)}
+                >
+                  {tr("Set cover")}
+                </button>
+              ))}
+          </div>
         ))}
       </div>
     </div>

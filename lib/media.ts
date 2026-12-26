@@ -31,7 +31,11 @@ const amount = z
   .regex(/^(?:[1-9]\d{0,8}(?:\.\d{1,2})?)?$/)
   .default("");
 const short = (n: number) => z.string().trim().max(n).default("");
-export async function listing(b: Record<string, unknown>, rules: string) {
+export async function listing(
+  b: Record<string, unknown>,
+  rules: string,
+  retained = new Map<string, string>(),
+) {
   const data: Omit<Product, "images"> = z
     .object({
       brand: short(64),
@@ -64,6 +68,10 @@ export async function listing(b: Record<string, unknown>, rules: string) {
   const files = z.array(z.unknown()).max(6).default([]).parse(b.images);
   const photos = new Map<string, string>();
   for (const file of files) {
+    if (typeof file === "string" && retained.has(file)) {
+      photos.set(file, retained.get(file)!);
+      continue;
+    }
     const bytes = await photo(file, 1200);
     photos.set(
       createHash("sha256").update(Buffer.from(bytes, "base64")).digest("hex"),

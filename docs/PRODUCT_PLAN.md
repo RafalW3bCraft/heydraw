@@ -19,9 +19,9 @@ The entry path starts on a product page and ends with a receipt. Keep the entry 
 
 1. Open Admin and choose Practice for a result only or Rehearsal for the private claims workflow.
 2. Add a descriptive title and summary. Include the model, condition, package contents and any exclusions. Add the brand and one specification per line. Only use imagery that you have permission to publish.
-3. Select up to six photos. The first is the cover. Remove unwanted thumbnails before saving. Enter a currency and supported prices, or leave values empty. For a prize use the same retail value as the official sponsor terms.
+3. Select up to six photos. Choose **Set cover** to move a photo to the first position. Remove unwanted thumbnails before saving. Enter a currency and supported prices, or leave values empty. For a prize use the same retail value as the official sponsor terms.
 4. Add Hindi text in the translated fields. Untranslated custom copy and original sponsor terms remain in their source language. Review the two versions before launch. The stored terms include both versions.
-5. Choose capacity and closing time. Create a draft and open its title to check the gallery and terms. Discard a mistaken draft and recreate it. Publish only when correct. Closing at capacity is automatic.
+5. Choose capacity and closing time. Create a draft and open its title to check the gallery and terms. Use **Edit photos** or **Add photos** to change a draft gallery, then **Save photos**. Review the updated cover and photos before publication. Recreate drafts to change fixed terms. Published photos stay locked, including while paused. Publish only when correct. Closing at capacity is automatic.
 6. Check Results and verify a downloaded receipt. For a rehearsal use two separate member accounts, then check the selected account's bell, test corrections, approval, dispatch and receipt. Use sample references only.
 
 ### Data and rollout

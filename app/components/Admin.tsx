@@ -1,11 +1,104 @@
 import { useText } from "./Language";
 import { useState } from "react";
-import { ProductFields } from "./Product";
+import Image from "next/image";
+import type { Campaign } from "@/lib/proof";
+import Team from "./Team";
+import { Upload, useProduct, ProductFields } from "./Product";
 import Link from "next/link";
 import { when, form, type State, type AdminData, type Act } from "./common";
 import { CampaignFields } from "./Claims";
 import { awardOf, label } from "@/lib/awards";
 import { themes } from "@/lib/model";
+function CampaignPhotos({
+  d,
+  act,
+  editing,
+  setEditing,
+}: {
+  d: Campaign;
+  act: Act;
+  editing: boolean;
+  setEditing: (open: boolean) => void;
+}) {
+  const { photos, title } = useProduct(d);
+  const [images, setImages] = useState(photos);
+  const [busy, preparing] = useState(false);
+  const t = useText();
+  return (
+    <div className="photoEdit">
+      {editing ? (
+        <form
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const prefix = "/api/photo/" + d.id + "/";
+            if (
+              await act(
+                "draft-photos",
+                {
+                  id: d.id,
+                  commitment: d.commitment,
+                  images: images.map((item) =>
+                    item.startsWith(prefix) ? item.slice(prefix.length) : item,
+                  ),
+                },
+                "Draft photos updated",
+              )
+            )
+              setEditing(false);
+          }}
+        >
+          <Upload values={images} update={setImages} preparing={preparing} />
+          <small>
+            {t("Save before publishing. Photos lock when the draw goes live.")}
+          </small>
+          <div className="row wrap">
+            <button disabled={busy}>{t("Save photos")}</button>
+            <button
+              type="button"
+              disabled={busy}
+              className="outline"
+              onClick={() => setEditing(false)}
+            >
+              {t("Cancel")}
+            </button>
+          </div>
+        </form>
+      ) : (
+        <div className="row wrap">
+          <Link href={"/draw/" + d.id} prefetch={false}>
+            {photos.length > 0 && (
+              <Image
+                alt=""
+                width={56}
+                height={56}
+                src={photos[0]}
+                unoptimized
+              />
+            )}
+            {title && t("Preview draw")}{" "}
+            {photos.length > 0 &&
+              " · " +
+                photos.length +
+                " " +
+                t(photos.length === 1 ? "photo" : "photos")}
+          </Link>
+          {d.state === "draft" && (
+            <button
+              className="outline"
+              onClick={() => {
+                setImages(photos);
+                setEditing(true);
+              }}
+            >
+              {t(photos.length ? "Edit photos" : "Add photos")}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function Readiness({ data }: { data: AdminData["operations"] }) {
   const tr = useText();
 
@@ -121,6 +214,7 @@ export default function Admin({
 }) {
   const tr = useText();
 
+  const [editing, setEditing] = useState<Record<string, boolean>>({});
   const [uploading, setUploading] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   return (
@@ -146,6 +240,7 @@ export default function Admin({
           </div>
         ))}
       </div>
+      <Team team={admin.team} act={act} />
       <Readiness data={admin.operations} />
       <div className="split">
         <div>
@@ -153,7 +248,7 @@ export default function Admin({
             <h2>{tr("New draw")}</h2>
             <p>
               {tr(
-                "Review the details before publishing. Terms are locked when you create a draft.",
+                "Terms lock when you create a draft. You can still change photos until publication.",
               )}
             </p>
             <form
@@ -273,6 +368,17 @@ export default function Admin({
               <p>
                 {tr(label(d.rules))} · {d.count} / {d.capacity} · {when(d.ends)}
               </p>
+              {!d.closed && (
+                <CampaignPhotos
+                  key={d.commitment}
+                  d={d}
+                  act={act}
+                  editing={!!editing[d.id]}
+                  setEditing={(v) =>
+                    setEditing((prev) => ({ ...prev, [d.id]: v }))
+                  }
+                />
+              )}
               {d.state === "closed" && awardOf(d.rules) ? (
                 <p>
                   <Link href={"/claims#case-" + d.id}>
@@ -291,7 +397,7 @@ export default function Admin({
               {d.state === "cancelled" && (
                 <p className="fine">{tr(d.reason || "")}</p>
               )}
-              {!d.closed && (
+              {!d.closed && !editing[d.id] && (
                 <>
                   <button
                     onClick={() => {
@@ -309,7 +415,7 @@ export default function Admin({
                         return;
                       act(
                         d.state === "open" ? "pause" : "publish",
-                        { id: d.id, confirmed: real },
+                        { id: d.id, confirmed: real, commitment: d.commitment },
                         "Campaign updated.",
                       );
                     }}

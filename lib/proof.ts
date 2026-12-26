@@ -52,6 +52,7 @@ export async function pick(
 }
 export type Campaign = Terms & {
   example?: number;
+  restricted?: number;
   state: string;
   commitment: string;
   count: number;

@@ -2,14 +2,19 @@ import { listing } from "./media";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { now, lock, tx, type Query } from "./db";
-import { audit, check, Problem, who } from "./auth";
+import { lookupMember, audit, check, Problem, who } from "./auth";
 import { commit, pick, type Terms, type Campaign } from "./proof";
 import { awardOf } from "./awards";
 import { available, campaignRules, maintain, openClaim } from "./claims";
 import { notify, mailReady } from "./mail";
 import { rules, themes, type Member } from "./model";
 
-type Row = Terms & { secret: string; commitment: string; state: string };
+type Row = Terms & {
+  created: number;
+  secret: string;
+  commitment: string;
+  state: string;
+};
 const spec = z.object({
   title: z.string().trim().min(3).max(64),
   description: z.string().trim().min(6).max(1500),
@@ -138,6 +143,7 @@ export async function list(q: Query, m: Member | null) {
   return q<Campaign>(
     `SELECT c.id,c.title,c.description,c.theme,c.capacity,c.ends,c.commitment,c.state,c.closed,c.reason,c.rules,p.details AS product,
  CASE WHEN EXISTS(SELECT 1 FROM events WHERE subject=c.id AND action='Preview opened') THEN 1 ELSE 0 END AS example,
+ CASE WHEN c.created <= (SELECT MAX(at_time) FROM events WHERE action='Admin access revoked' AND subject=?) THEN 1 ELSE 0 END AS restricted,
  (SELECT count(*) FROM tickets WHERE campaign=c.id) AS count,
  t.receipt AS mine,r.receipt AS winner,r.acknowledged,
  CASE WHEN f.member IS NULL THEN 0 ELSE 1 END AS favorite
@@ -147,6 +153,7 @@ export async function list(q: Query, m: Member | null) {
  WHERE ?=1 OR (c.state<>'draft' AND (c.state<>'cancelled' OR EXISTS (
    SELECT 1 FROM events e WHERE e.subject=c.id AND e.action IN ('publish','Preview opened')
  ))) ORDER BY c.ends,c.id`,
+    m?.id ?? null,
     m?.id ?? null,
     m?.id ?? null,
     m?.role === "admin" ? 1 : 0,
@@ -216,6 +223,7 @@ export async function change(
     }
     if (!["enter", "favorite", "acknowledge"].includes(action))
       check(m.role === "admin", 403, "Admin access required.");
+    if (action === "team-lookup") return lookupMember(q, m, b.handle);
     if (action === "create")
       return {
         id: await create(
@@ -250,6 +258,36 @@ export async function change(
       404,
       "Draw unavailable.",
     );
+    if (action === "draft-photos") {
+      check(
+        d.state === "draft" && d.commitment === b.commitment,
+        409,
+        "Reopen the current draft before editing photos.",
+      );
+      const [row] = await q<{ details: string }>(
+        "SELECT details FROM products WHERE campaign=?",
+        id,
+      );
+      const stored = await q<{ digest: string; image: string }>(
+        "SELECT digest,image FROM photos WHERE campaign=?",
+        id,
+      );
+      const details = row ? JSON.parse(row.details) : {};
+      const { product, photos } = await listing(
+        { ...details, images: z.array(z.string()).max(6).parse(b.images) },
+        d.rules,
+        new Map(stored.map((p) => [p.digest, p.image])),
+      );
+      await q("DELETE FROM photos WHERE campaign=?", id);
+      await q("DELETE FROM products WHERE campaign=?", id);
+      if (product) await q("INSERT INTO products VALUES(?,?)", id, product);
+      for (const [digest, bytes] of photos)
+        await q("INSERT INTO photos VALUES(?,?,?)", id, digest, bytes);
+      const commitment = await commit({ ...d, product }, d.secret);
+      await q("UPDATE campaigns SET commitment=? WHERE id=?", commitment, id);
+      await audit(q, m.id, "Draft photos updated", id);
+      return { commitment };
+    }
     if (action === "favorite") {
       if (z.boolean().parse(b.saved))
         await q(
@@ -285,6 +323,16 @@ export async function change(
     if (action === "enter") {
       if (ticket) return ticket;
       check(m.role === "member", 403, "Administrator accounts cannot enter.");
+      const [prior] = await q(
+        "SELECT id FROM events WHERE action='Admin access revoked' AND subject=? AND at_time>=? LIMIT 1",
+        m.id,
+        d.created,
+      );
+      check(
+        !prior,
+        403,
+        "You cannot enter a draw that existed during your admin access.",
+      );
       check(
         d.state === "open" && now() < d.ends,
         409,
@@ -350,6 +398,18 @@ export async function change(
       );
     } else if (action === "pause" || action === "publish") {
       if (action === "publish") {
+        check(
+          (b.commitment === undefined &&
+            !(
+              await q(
+                "SELECT id FROM events WHERE action='Draft photos updated' AND subject=? LIMIT 1",
+                id,
+              )
+            ).length) ||
+            b.commitment === d.commitment,
+          409,
+          "Review the latest photos before publishing.",
+        );
         await available(q, award);
         if (award?.mode === "prize")
           check(
