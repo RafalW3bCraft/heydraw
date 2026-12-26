@@ -1,3 +1,7 @@
+import { useText } from "./Language";
+import { useContext, useState } from "react";
+import { Language } from "./Language";
+import { Upload } from "./Product";
 import Link from "next/link";
 import { form, when, type Act, type State } from "./common";
 function Secret({
@@ -9,9 +13,11 @@ function Secret({
   name?: string;
   fresh?: boolean;
 }) {
+  const tr = useText();
+
   return (
     <label>
-      {label}
+      {tr(label)}
       <input
         name={name}
         type="password"
@@ -19,12 +25,14 @@ function Secret({
         maxLength={128}
         required
         autoComplete={fresh ? "new-password" : "current-password"}
-        placeholder="At least 12 characters"
+        placeholder={tr("At least 12 characters")}
       />
     </label>
   );
 }
 export function Auth({ page, act }: { page: string; act: Act }) {
+  const tr = useText();
+
   const register = page === "register",
     recover = page === "recover";
   const label = register
@@ -39,40 +47,46 @@ export function Auth({ page, act }: { page: string; act: Act }) {
   const suffix = draw ? "?draw=" + encodeURIComponent(draw) : "";
   return (
     <div className="box narrow">
-      <span className="eyebrow">Heydraw · Free entry</span>
-      <h1>{label}</h1>
+      <span className="eyebrow">{tr("Heydraw · Free entry")}</span>
+      <h1>{tr(label)}</h1>
       <form
         onSubmit={(e) => {
           const b = form(e);
-          act(page, { ...b, accepted: b.accepted === "on" });
+          act(page, {
+            ...b,
+            language: document.documentElement.lang,
+            accepted: b.accepted === "on",
+          });
         }}
       >
         {register && (
           <label>
-            Nickname
+            {tr("Nickname")}
             <input
               required
               name="nickname"
               minLength={2}
               maxLength={36}
-              placeholder="Blue Sky"
+              placeholder={tr("Blue Sky")}
             />
           </label>
         )}
         <label>
-          Username
+          {tr("Username")}
           <input
             name="handle"
             pattern="[A-Za-z][A-Za-z0-9_]{2,29}"
             required
             autoComplete="username"
             placeholder="blue_sky"
-            title="Start with a letter. Use 3–30 letters, digits or underscores."
+            title={tr(
+              "Start with a letter. Use 3–30 letters, digits or underscores.",
+            )}
           />
         </label>
         {recover && (
           <label>
-            One-time recovery code
+            {tr("One-time recovery code")}
             <input name="code" required autoComplete="off" type="password" />
           </label>
         )}
@@ -83,26 +97,28 @@ export function Auth({ page, act }: { page: string; act: Act }) {
         {register && (
           <>
             <small>
-              Use a pseudonym and a unique password. You’ll receive a one-time
-              recovery code.
+              {tr(
+                "Use a pseudonym and a unique password. You’ll receive a one-time recovery code.",
+              )}
             </small>
             <label className="check">
-              <input type="checkbox" name="accepted" required /> I’m 18+ and
-              agree to the <Link href="/terms">terms</Link>,{" "}
-              <Link href="/rules">rules</Link> and{" "}
-              <Link href="/privacy">privacy notice</Link>.
+              <input type="checkbox" name="accepted" required />{" "}
+              {tr("I’m 18+ and agree to the")}{" "}
+              <Link href="/terms">{tr("terms")}</Link>,{" "}
+              <Link href="/rules">{tr("rules")}</Link> {tr("and")}{" "}
+              <Link href="/privacy">{tr("privacy notice")}</Link>.
             </label>
           </>
         )}
-        <button>{label}</button>
+        <button>{tr(label)}</button>
       </form>
       <p>
         {register || recover ? (
-          <Link href={"/login" + suffix}>Back to sign in</Link>
+          <Link href={"/login" + suffix}>{tr("Back to sign in")}</Link>
         ) : (
           <>
-            <Link href={"/register" + suffix}>Create account</Link> ·{" "}
-            <Link href="/recover">Forgot password?</Link>
+            <Link href={"/register" + suffix}>{tr("Create account")}</Link> ·{" "}
+            <Link href="/recover">{tr("Forgot password?")}</Link>
           </>
         )}
       </p>
@@ -118,48 +134,78 @@ export function Profile({
   act: Act;
   setup: boolean;
 }) {
+  const tr = useText();
+
   const m = state.user!;
+  const lang = useContext(Language);
+  const [uploading, setUploading] = useState(false);
+  const [avatar, setAvatar] = useState(state.profile.avatar || "");
   if (setup)
     return (
       <div className="box narrow">
-        <h1>Operator setup</h1>
+        <h1>{tr("Operator setup")}</h1>
         <p>
-          One-time setup requires the private Render configuration code. This
-          account will no longer be able to enter draws.
+          {tr(
+            "One-time setup requires the private Render configuration code. This account will no longer be able to enter draws.",
+          )}
         </p>
         <form
           onSubmit={(e) => act("setup", form(e), "Administrator activated.")}
         >
           <Secret name="current" label="Current password" />
           <label>
-            Operator code
+            {tr("Operator code")}
             <input name="code" type="password" autoComplete="off" required />
           </label>
-          <button>Activate administrator</button>
+          <button>{tr("Activate administrator")}</button>
         </form>
       </div>
     );
   return (
     <>
-      <h1>Your profile</h1>
+      <h1>{tr("Your profile")}</h1>
       <div className="split">
         <div>
           <section className="box">
-            <span className="tag">{m.role}</span>
+            <div className="row wrap">
+              <span className="tag">{tr(m.role)}</span>
+              <Link href="/guide">{tr("Video guide")}</Link>
+            </div>
             <h2>@{m.handle}</h2>
-            <p>Joined {when(m.joined)}</p>
+            <p>
+              {tr("Joined")} {when(m.joined)}
+            </p>
             <form
               onSubmit={(e) => {
                 const b = form(e);
                 act(
                   "profile",
-                  { ...b, alerts: b.alerts === "on" },
+                  {
+                    ...b,
+                    ...(avatar !== (state.profile.avatar || "")
+                      ? { avatar }
+                      : {}),
+                    alerts: b.alerts === "on",
+                  },
                   "Settings saved.",
                 );
               }}
             >
               <label>
-                Nickname
+                {tr("Language / भाषा")}
+                <select name="language" defaultValue={lang}>
+                  <option value="en">{tr("English")}</option>
+                  <option value="hi">हिन्दी</option>
+                </select>
+              </label>
+              <Upload
+                preparing={setUploading}
+                single
+                values={avatar ? [avatar] : []}
+                update={(items) => setAvatar(items[0] || "")}
+              />
+              <label>
+                {tr("Nickname")}
                 <input
                   name="nickname"
                   defaultValue={m.nickname}
@@ -168,63 +214,120 @@ export function Profile({
                   maxLength={36}
                 />
               </label>
+              <details>
+                <summary>{tr("Personal details and address")}</summary>
+                <p className="fine">
+                  {tr(
+                    "Optional and private. Use sample details in the preview. Clear fields and save to remove them. These details are never sent to sponsors.",
+                  )}
+                </p>
+                <label>
+                  {tr("Full name")}
+                  <input
+                    name="fullName"
+                    autoComplete="name"
+                    maxLength={80}
+                    defaultValue={state.profile.fullName}
+                  />
+                </label>
+                <label>
+                  {tr("Street address")}
+                  <textarea
+                    name="address"
+                    autoComplete="street-address"
+                    maxLength={350}
+                    defaultValue={state.profile.address}
+                  />
+                </label>
+                <label>
+                  {tr("City")}
+                  <input
+                    name="city"
+                    autoComplete="address-level2"
+                    maxLength={80}
+                    defaultValue={state.profile.city}
+                  />
+                </label>
+                <label>
+                  {tr("Postal code")}
+                  <input
+                    name="postal"
+                    autoComplete="postal-code"
+                    maxLength={16}
+                    defaultValue={state.profile.postal}
+                  />
+                </label>
+                <label>
+                  {tr("Country")}
+                  <input
+                    name="country"
+                    autoComplete="country-name"
+                    maxLength={60}
+                    defaultValue={state.profile.country}
+                  />
+                </label>
+              </details>
               <label className="check">
                 <input
                   type="checkbox"
                   name="alerts"
                   defaultChecked={!!m.alerts}
                 />{" "}
-                Show practice result reminders
+                {tr("Show practice result reminders")}
               </label>
-              <button>Save settings</button>
+              <button disabled={uploading}>{tr("Save settings")}</button>
             </form>
           </section>
           <section className="box">
             <p>
-              <Link href="/claims">Claims and notifications →</Link>
+              <Link href="/claims">{tr("Claims and notifications →")}</Link>
             </p>
-            <h2>Signed-in sessions</h2>
+            <h2>{tr("Signed-in sessions")}</h2>
             {state.sessions.map((s, i) => (
               <p key={i}>
-                <strong>{s.current ? "This session" : "Other session"}</strong>
+                <strong>
+                  {s.current ? tr("This session") : tr("Other session")}
+                </strong>
                 <br />
-                Expires {when(s.expires)}
+                {tr("Expires")} {when(s.expires)}
               </p>
             ))}
             <button
               className="outline"
               onClick={() => act("revoke", {}, "Other sessions signed out.")}
             >
-              Sign out other sessions
+              {tr("Sign out other sessions")}
             </button>{" "}
-            <button onClick={() => act("logout")}>Sign out</button>
+            <button onClick={() => act("logout")}>{tr("Sign out")}</button>
           </section>
         </div>
         <div>
           <section className="box">
-            <h2>Change password</h2>
-            <p>Other sessions end and your recovery code changes.</p>
+            <h2>{tr("Change password")}</h2>
+            <p>{tr("Other sessions end and your recovery code changes.")}</p>
             <form onSubmit={(e) => act("password", form(e))}>
               <Secret name="current" label="Current password" />
               <Secret label="New password" fresh />
-              <button>Change password</button>
+              <button>{tr("Change password")}</button>
             </form>
           </section>
           {m.role === "member" && (
             <details className="box">
-              <summary>Close account</summary>
+              <summary>{tr("Close account")}</summary>
               <p>
-                This permanently deletes your profile, sessions, saved items and
-                support messages. Anonymous tickets remain in their draws.
-                Resolve open prize and rehearsal entries or claims first.
+                {tr(
+                  "This permanently deletes your profile, sessions, saved items and support messages. Anonymous tickets remain in their draws. Resolve open prize and rehearsal entries or claims first.",
+                )}
               </p>
               <form onSubmit={(e) => act("remove", form(e))}>
                 <label>
-                  Type your username to confirm
+                  {tr("Type your username to confirm")}
                   <input name="confirm" required />
                 </label>
                 <Secret name="current" />
-                <button className="danger">Permanently close account</button>
+                <button className="danger">
+                  {tr("Permanently close account")}
+                </button>
               </form>
             </details>
           )}
@@ -234,9 +337,11 @@ export function Profile({
   );
 }
 export function Support({ state, act }: { state: State; act: Act }) {
+  const tr = useText();
+
   return (
     <section className="box prose">
-      <h2>Private support inbox</h2>
+      <h2>{tr("Private support inbox")}</h2>
       {state.user ? (
         <>
           <form
@@ -253,22 +358,22 @@ export function Support({ state, act }: { state: State; act: Act }) {
             }}
           >
             <label>
-              Question
+              {tr("Question")}
               <textarea required minLength={8} maxLength={1000} name="body" />
             </label>
-            <button>Send question</button>
+            <button>{tr("Send question")}</button>
           </form>
           {state.messages.map((m) => (
             <article key={m.id}>
               <hr />
               <small>{when(m.at_time)}</small>
               <p>{m.body}</p>
-              <strong>{m.answer || "Waiting for a reply"}</strong>
+              <strong>{m.answer || tr("Waiting for a reply")}</strong>
             </article>
           ))}
         </>
       ) : (
-        <Link href="/login">Sign in to send a private question</Link>
+        <Link href="/login">{tr("Sign in to send a private question")}</Link>
       )}
     </section>
   );

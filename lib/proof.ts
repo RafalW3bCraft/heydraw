@@ -9,6 +9,7 @@ export async function hash(text: string) {
   );
 }
 export type Terms = {
+  product?: string;
   id: string;
   title: string;
   description: string;
@@ -28,6 +29,7 @@ export const commit = (d: Terms, seed: string) =>
       d.ends,
       d.theme,
       d.rules,
+      ...(d.product ? [d.product] : []),
       seed,
     ]),
   );
@@ -49,6 +51,7 @@ export async function pick(
   }
 }
 export type Campaign = Terms & {
+  example?: number;
   state: string;
   commitment: string;
   count: number;

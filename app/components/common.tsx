@@ -1,3 +1,7 @@
+import { useText } from "./Language";
+import Image from "next/image";
+import { useProduct, Gallery, Countdown } from "./Product";
+import type { emptyProfile } from "@/lib/model";
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import {
@@ -17,6 +21,7 @@ import { verify } from "@/lib/proof";
 import { awardOf, label, type Desk } from "@/lib/awards";
 import { AwardDetails } from "./Claims";
 export type State = {
+  profile: Partial<typeof emptyProfile>;
   desk: Desk;
   user: Member | null;
   draws: Campaign[];
@@ -70,10 +75,15 @@ export async function request<T>(action: string, body?: Data): Promise<T> {
   return result;
 }
 export const when = (t: number) =>
-  new Date(t * 1000).toLocaleString(undefined, {
-    dateStyle: "medium",
-    timeStyle: "short",
-  });
+  new Date(t * 1000).toLocaleString(
+    typeof document !== "undefined" && document.documentElement.lang === "hi"
+      ? "hi-IN"
+      : undefined,
+    {
+      dateStyle: "medium",
+      timeStyle: "short",
+    },
+  );
 export function form(e: FormEvent<HTMLFormElement>) {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
@@ -105,16 +115,30 @@ export function Card({
   act: Act;
   member: Member | null;
 }) {
+  const tr = useText();
+
+  const { photos, title, retail } = useProduct(d);
   const href = "/draw/" + d.id;
   return (
     <article className="card">
-      <Link aria-label={d.title + " details"} href={href}>
-        <Art theme={d.theme} />
+      <Link aria-label={title + tr(" details")} href={href}>
+        {photos.length ? (
+          <Image
+            className="cardPhoto"
+            unoptimized
+            width={400}
+            height={400}
+            src={photos[0]}
+            alt={title}
+          />
+        ) : (
+          <Art theme={d.theme} />
+        )}
       </Link>
       {member && (
         <button
           className="bookmark"
-          aria-label={(d.favorite ? "Unsave " : "Save ") + d.title}
+          aria-label={(d.favorite ? tr("Unsave ") : tr("Save ")) + title}
           aria-pressed={!!d.favorite}
           onClick={() =>
             act(
@@ -129,42 +153,56 @@ export function Card({
       )}
       <div className="pad">
         <div className="row">
-          <small>{label(d.rules)}</small>
+          <small>{tr(label(d.rules))}</small>
           <span className="tag">
             {d.mine && d.mine === d.winner
               ? awardOf(d.rules)
-                ? "Selected"
-                : "You won"
+                ? tr("Selected")
+                : tr("You won")
               : d.mine && d.state === "open"
-                ? "Entered"
-                : d.state}
+                ? tr("Entered")
+                : tr(d.state)}
           </span>
         </div>
         <h2>
-          <Link href={href}>{d.title}</Link>
+          <Link href={href}>{title}</Link>
         </h2>
+        {retail && (
+          <div className="price">
+            {retail}{" "}
+            <small>
+              {d.example ? tr("Example value") : tr("Estimated retail value")}
+            </small>
+          </div>
+        )}
         <div className="row fine">
           <span>
-            {d.count} / {d.capacity} entries
+            {d.count} / {d.capacity} {tr("entries")}
           </span>
-          <strong>{d.closed ? "Final" : d.capacity - d.count + " left"}</strong>
+          <strong>
+            {d.closed ? tr("Final") : d.capacity - d.count + tr(" left")}
+          </strong>
         </div>
-        <progress aria-label="Spots taken" value={d.count} max={d.capacity} />
+        <progress
+          aria-label={tr("Spots taken")}
+          value={d.count}
+          max={d.capacity}
+        />
         <small className="due">
           {d.closed
             ? d.state === "cancelled"
-              ? "No winner"
-              : "Final odds · 1 in " + d.count
-            : "Ends " + when(d.ends)}
+              ? tr("No winner")
+              : tr("Final odds · 1 in ") + d.count
+            : tr("Ends ") + when(d.ends)}
         </small>
         <Link className="line" href={href}>
           {d.state === "cancelled"
-            ? "See reason"
+            ? tr("See reason")
             : d.closed
-              ? "See result"
+              ? tr("See result")
               : d.mine
-                ? "View receipt"
-                : "View draw"}
+                ? tr("View receipt")
+                : tr("View draw")}
           <ArrowUpRight size={17} />
         </Link>
       </div>
@@ -176,6 +214,7 @@ function downloadReceipt(d: Campaign) {
     d;
   const copy = {
     format: "heydraw-1",
+    product: d.product,
     id,
     title,
     description,
@@ -197,6 +236,8 @@ function downloadReceipt(d: Campaign) {
 }
 
 function Validate({ d }: { d: Campaign }) {
+  const tr = useText();
+
   const [proof, setProof] = useState<Proof>();
   const [result, setResult] = useState("");
   const [saved, setSaved] = useState<File>();
@@ -207,12 +248,12 @@ function Validate({ d }: { d: Campaign }) {
     setChecking(true);
     setVerified(false);
     setProof(undefined);
-    setResult("Checking…");
+    setResult(tr("Checking…"));
     try {
       let receipt = "";
       if (saved) {
         try {
-          if (saved.size > 32768) throw Error();
+          if (saved.size > 65536) throw Error();
           const copy = JSON.parse(await saved.text());
           if (
             copy.format !== "heydraw-1" ||
@@ -226,13 +267,15 @@ function Validate({ d }: { d: Campaign }) {
             (d.mine && copy.receipt !== d.mine)
           ) {
             setResult(
-              "The saved receipt does not match this draw or your entry. Check the file or contact support.",
+              tr(
+                "The saved receipt does not match this draw or your entry. Check the file or contact support.",
+              ),
             );
             return;
           }
           receipt = copy.receipt;
         } catch {
-          setResult("Choose an original Heydraw receipt file.");
+          setResult(tr("Choose an original Heydraw receipt file."));
           return;
         }
       }
@@ -245,30 +288,32 @@ function Validate({ d }: { d: Campaign }) {
       setResult(
         ok
           ? receipt
-            ? "Verified. The original commitment matches and your saved receipt is on the roster. " +
+            ? tr(
+                "Verified. The original commitment matches and your saved receipt is on the roster. ",
+              ) +
               (receipt === d.winner
-                ? "Your receipt was selected."
-                : "A different receipt was selected.")
-            : "Verified. The roster and winning receipt match."
-          : "Verification failed. Please contact support.",
+                ? tr("Your receipt was selected.")
+                : tr("A different receipt was selected."))
+            : tr("Verified. The roster and winning receipt match.")
+          : tr("Verification failed. Please contact support."),
       );
     } catch {
-      setResult("Could not verify. Retry in a secure browser.");
+      setResult(tr("Could not verify. Retry in a secure browser."));
     } finally {
       setChecking(false);
     }
   }
   return (
     <>
-      <h2>Winning receipt</h2>
+      <h2>{tr("Winning receipt")}</h2>
       <code>{d.winner}</code>
       <p>
-        Closed {when(d.closed!)} · {d.reason}
+        {tr("Closed")} {when(d.closed!)} · {tr(d.reason || "")}
       </p>
       <details>
-        <summary>Compare a saved receipt</summary>
+        <summary>{tr("Compare a saved receipt")}</summary>
         <label>
-          Receipt file (optional)
+          {tr("Receipt file (optional)")}
           <input
             type="file"
             accept=".json,application/json"
@@ -281,12 +326,13 @@ function Validate({ d }: { d: Campaign }) {
           />
         </label>
         <small>
-          The file stays in this browser. Choose Verify result to compare it
-          with the public proof.
+          {tr(
+            "The file stays in this browser. Choose Verify result to compare it with the public proof.",
+          )}
         </small>
       </details>
       <button disabled={checking} onClick={run}>
-        Verify result
+        {tr("Verify result")}
       </button>
       <p role="status">{result}</p>
       {verified && proof && (
@@ -294,13 +340,14 @@ function Validate({ d }: { d: Campaign }) {
       )}
       {proof && (
         <details>
-          <summary>Inspect public proof</summary>
-          <p>Seed</p>
+          <summary>{tr("Inspect public proof")}</summary>
+          <p>{tr("Seed")}</p>
           <code>{proof.secret}</code>
-          <p>Roster hash</p>
+          <p>{tr("Roster hash")}</p>
           <code>{proof.roster}</code>
           <p>
-            Winning position {proof.position + 1} of {proof.receipts.length}
+            {tr("Winning position")} {proof.position + 1} {tr("of")}{" "}
+            {proof.receipts.length}
           </p>
           {proof.receipts.map((r) => (
             <code key={r}>{r}</code>
@@ -321,80 +368,137 @@ export function Detail({
   act: Act;
   verified: boolean;
 }) {
+  const tr = useText();
+
   const award = awardOf(d.rules);
+  const { title, description, photos, brand, retail, original, specs } =
+    useProduct(d);
   return (
     <div className="split">
       <div>
-        <Art theme={d.theme} />
+        {photos.length ? (
+          <Gallery key={d.id} photos={photos} title={title} />
+        ) : (
+          <Art theme={d.theme} />
+        )}
         <div className="box">
-          <strong>Commitment before entry</strong>
+          <strong>{tr("Commitment before entry")}</strong>
           <code>{d.commitment}</code>
-          <small>Keep a copy to compare after closing.</small>
+          <small>{tr("Keep a copy to compare after closing.")}</small>
           <p>
-            <Link href="/fairness">How to verify a result ↗</Link>
+            <Link href="/fairness">{tr("How to verify a result ↗")}</Link>
           </p>
         </div>
       </div>
       <article className="box">
         <div className="row">
-          <span className="eyebrow">{d.theme}</span>
-          <span className="tag">{d.state}</span>
+          <span className="eyebrow">{tr(d.theme)}</span>
+          <span className="tag">{tr(d.state)}</span>
         </div>
-        <h1>{d.title}</h1>
-        <p>{d.description}</p>
+        <h1>{title}</h1>
+        {brand && <strong>{brand}</strong>}
+        {(original || retail) && (
+          <section className="prices">
+            {retail && (
+              <div>
+                <small>{tr("Estimated retail value")}</small>
+                <strong>{retail}</strong>
+              </div>
+            )}
+            {original && (
+              <div>
+                <small>{tr("Original price")}</small>
+                <strong>{original}</strong>
+              </div>
+            )}
+            <div>
+              <small>{tr("Entry")}</small>
+              <strong>{tr("Free")}</strong>
+            </div>
+          </section>
+        )}
+        {d.example === 1 && (
+          <small>
+            {tr("Illustration and sample prices only. No item is offered.")}
+          </small>
+        )}
+        <p className="description">{description}</p>
+        {specs && (
+          <details open>
+            <summary>{tr("Specifications")}</summary>
+            <ul>
+              {specs
+                .split(/\n| · /)
+                .filter(Boolean)
+                .map((v, i) => (
+                  <li key={i}>{v}</li>
+                ))}
+            </ul>
+          </details>
+        )}
+        {!d.closed && <Countdown ends={d.ends} />}
         {award && <AwardDetails a={award} />}
         <strong>
-          {d.count} of {d.capacity} spots taken
+          {d.count} {tr("of")} {d.capacity} {tr("spots taken")}
         </strong>
-        <progress aria-label="Spots taken" value={d.count} max={d.capacity} />
+        <progress
+          aria-label={tr("Spots taken")}
+          value={d.count}
+          max={d.capacity}
+        />
         <p>
-          Deadline · {when(d.ends)}
+          {tr("Deadline ·")} {when(d.ends)}
           <br />
-          Closes at capacity or the deadline. One equal chance per receipt. No
-          purchase required. {award?.mode !== "prize" && "No real prize."}
+          {tr(
+            "Closes at capacity or the deadline. One equal chance per receipt. No purchase required.",
+          )}{" "}
+          {award?.mode !== "prize" && tr("No real prize.")}
         </p>
         {d.state === "open" && (
           <p className="odds">
-            At capacity, each receipt has a 1 in {d.capacity} chance. If fewer
-            enter, the final odds improve.
+            {tr("At capacity, each receipt has a 1 in")} {d.capacity}{" "}
+            {tr("chance. If fewer enter, the final odds improve.")}
           </p>
         )}
         {d.mine && (
           <>
             <h2>
-              <CheckCircle size={20} /> Your receipt
+              <CheckCircle size={20} /> {tr("Your receipt")}
             </h2>
             <code>{d.mine}</code>
             <button className="outline" onClick={() => downloadReceipt(d)}>
-              Download receipt
+              {tr("Download receipt")}
             </button>
             <p className="fine">
-              Save this private file before closing to compare the commitment
-              and receipt with the final result.
+              {tr(
+                "Save this private file before closing to compare the commitment and receipt with the final result.",
+              )}
             </p>
           </>
         )}
         {d.mine && d.mine === d.winner && (
           <div className="notice">
-            <strong>Your receipt was selected!</strong>
+            <strong>{tr("Your receipt was selected!")}</strong>
             {award ? (
               <p>
                 <Link className="btn" href={"/claims#case-" + d.id}>
-                  View claim
+                  {tr("View claim")}
                 </Link>
               </p>
             ) : (
               <>
-                <p>This is a practice result. No shipment or payment.</p>
+                <p>
+                  {tr("This is a practice result. No shipment or payment.")}
+                </p>
                 {d.acknowledged ? (
-                  "Result acknowledged"
+                  tr("Result acknowledged")
                 ) : (
                   <button
                     onClick={() =>
                       act("acknowledge", { id: d.id }, "Result acknowledged.")
                     }
                   >
-                    Acknowledge result
+                    {tr("Acknowledge result")}
                   </button>
                 )}
               </>
@@ -406,10 +510,10 @@ export function Detail({
         ) : d.state === "open" && !d.mine ? (
           user ? (
             user.role === "admin" ? (
-              <p>Admins manage draws and cannot enter.</p>
+              <p>{tr("Admins manage draws and cannot enter.")}</p>
             ) : award?.mode === "prize" && !verified ? (
               <Link href="/claims" className="btn">
-                Verify email to enter
+                {tr("Verify email to enter")}
               </Link>
             ) : (
               <form
@@ -428,33 +532,37 @@ export function Detail({
                 }}
               >
                 <label className="check">
-                  <input type="checkbox" required /> I accept the{" "}
-                  <Link href="/rules">draw rules</Link> and am at least 18.
+                  <input type="checkbox" required /> {tr("I accept the")}{" "}
+                  <Link href="/rules">{tr("draw rules")}</Link>{" "}
+                  {tr("and am at least 18.")}
                 </label>
                 {award?.mode === "prize" && (
                   <label className="check">
-                    <input type="checkbox" required /> I meet the published
-                    eligibility requirements and accept the sponsor rules, email
-                    notifications and fulfillment process.
+                    <input type="checkbox" required />{" "}
+                    {tr(
+                      "I meet the published eligibility requirements and accept the sponsor rules, email notifications and fulfillment process.",
+                    )}
                   </label>
                 )}
-                <button>Enter free draw</button>
+                <button>{tr("Enter free draw")}</button>
               </form>
             )
           ) : (
             <Link className="btn" href={"/login?draw=" + d.id}>
-              Sign in to enter
+              {tr("Sign in to enter")}
             </Link>
           )
         ) : (
           <p>
             {d.reason ||
               (d.state === "paused"
-                ? "New entries are paused."
-                : "Check back here for the result.")}
+                ? tr("New entries are paused.")
+                : tr("Check back here for the result."))}
           </p>
         )}
-        <p className="fine">Rules · {award?.version || d.rules}</p>
+        <p className="fine">
+          {tr("Rules ·")} {award?.version || d.rules}
+        </p>
       </article>
     </div>
   );

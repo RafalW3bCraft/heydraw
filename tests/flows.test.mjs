@@ -169,14 +169,27 @@ test("register, login, logout, recovery and password rotation", async () => {
   assert.equal(state.user.nickname, "Updated");
   assert.equal(state.sessions.length, 1);
 });
-test("one-time operator enrollment, protected controls and support", async () => {
+test("one-time operator enrollment, protected controls and support", async (t) => {
   operator = await register("operator_test");
   const participant = await register("practice_member");
   await enter((await api("state")).draws.at(-1), participant);
   assert.equal((await api("state", participant)).setupAvailable, false);
   assert.equal((await api("state", operator)).setupAvailable, true);
   await api("setup", participant, { current: password, code: adminKey }, 409);
-  await api("setup", operator, { current: password, code: adminKey });
+  const p = await browser.newPage();
+  t.after(() => p.close());
+  p.setDefaultTimeout(10000);
+  await p.goto(base + "/login");
+  await p.locator("[name=handle]").fill(operator.handle);
+  await p.locator("[name=password]").fill(password);
+  await p.getByRole("button", { name: "Sign in", exact: true }).click();
+  await p.waitForURL(base + "/profile");
+  await p.goto(base + "/setup");
+  await p.locator("[name=current]").fill(password);
+  await p.locator("[name=code]").fill(adminKey);
+  await p.getByRole("button", { name: "Activate administrator" }).click();
+  await p.getByRole("heading", { name: "Administration" }).waitFor();
+  await api("login", operator, { handle: operator.handle, password });
   assert.equal((await api("state", other)).setupAvailable, false);
   assert.equal(Number((await api("admin", operator)).stats.members), 3);
   await api("setup", other, { current: password, code: adminKey }, 409);
@@ -269,6 +282,21 @@ test("one remaining spot accepts one request and survives restart", async () => 
   }
   const record = await api("proof/" + d.id);
   await stop();
+  // End the load fixture before exercising the interactive scenarios.
+  // Both production processes are stopped. Only the disposable test DB is used.
+  if (db) {
+    const client = new pg.Client({ connectionString: db });
+    await client.connect();
+    try {
+      await client.query("DELETE FROM limits");
+    } finally {
+      await client.end();
+    }
+  } else {
+    const fixture = new DatabaseSync(file);
+    fixture.exec("DELETE FROM limits");
+    fixture.close();
+  }
   await start();
   assert.deepEqual(await api("proof/" + d.id), record);
   assert.equal((await api("state", member)).user.handle, member.handle);
@@ -425,7 +453,12 @@ test("admin browser creates, publishes and pauses a new campaign", async (t) => 
   const card = p.locator("article").filter({ hasText: "Browser test" });
   await card.getByRole("button", { name: "Publish" }).click();
   await card.getByRole("button", { name: "Pause" }).click();
-  await card.getByRole("button", { name: "Resume" }).waitFor();
+  await card.getByRole("button", { name: "Resume" }).click();
+  await card.getByRole("button", { name: "Pause" }).waitFor();
+  await card.locator("summary").click();
+  await card.locator("[name=reason]").fill("End preview");
+  await card.getByRole("button", { name: "Confirm cancellation" }).click();
+  await card.getByText("End preview").waitFor();
 });
 test("download a receipt before close and compare it anonymously after close", async (t) => {
   const d = await create("Portable receipt");
@@ -610,6 +643,193 @@ test("public, member and operator routes fit small phones, tablets and desktop",
   await p.getByText("Use the saved file to check the roster.").waitFor();
   assert.deepEqual(errors, []);
 });
+
+test("profile photo and address stay private, Hindi survives a fresh sign-in, and both tutorials play", async (t) => {
+  const p = await browser.newPage({ viewport: { width: 320, height: 810 } });
+  t.after(() => p.close());
+  p.setDefaultTimeout(10000);
+  const name = "bilingual_qa";
+  const fill = (n, v) =>
+    p
+      .locator("[name=" + n + "]")
+      .first()
+      .fill(v);
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  await p.goto(base + "/register");
+  await fill("nickname", "River");
+  await fill("handle", name);
+  await fill("password", password);
+  await p.getByRole("checkbox").check();
+  await click("Create account");
+  await click("I saved my code");
+  await p.locator("[name=language]").selectOption("hi");
+  await p.locator("input[type=file]").setInputFiles("public/catalog/pack.webp");
+  await p.locator(".thumbs img").waitFor();
+  await p.locator("form summary").click();
+  await fill("fullName", "Test Person");
+  await fill("city", "Testcity");
+  await fill("address", "Sample lane 441");
+  await click("Save settings");
+  await p.getByText("सेटिंग्स सहेजी गईं।").waitFor();
+  for (const user of [null, operator, other])
+    assert.ok(
+      !JSON.stringify(await api("state?profile=1", user)).includes(
+        "Sample lane 441",
+      ),
+    );
+  await click("लॉग आउट");
+  await p.waitForURL(base + "/");
+  await p.evaluate(() => localStorage.clear());
+  await p.goto(base + "/login");
+  await fill("handle", name);
+  await fill("password", password);
+  await click("Sign in");
+  await p.getByRole("heading", { name: "आपकी प्रोफ़ाइल" }).waitFor();
+  assert.equal(
+    await p.locator("[name=address]").inputValue(),
+    "Sample lane 441",
+  );
+  assert.ok(
+    (await p.locator(".thumbs img").getAttribute("src")).startsWith(
+      "data:image/webp",
+    ),
+  );
+  await click("फ़ोटो हटाएँ 1");
+  await p.locator("form summary").click();
+  await fill("address", "");
+  await click("सेटिंग्स सहेजें");
+  await p.getByText("सेटिंग्स सहेजी गईं।").waitFor();
+  await p.reload();
+  await p.locator("[name=language]").waitFor();
+  assert.equal(await p.locator(".thumbs img").count(), 0);
+  assert.equal(await p.locator("[name=address]").inputValue(), "");
+  for (const path of [
+    "",
+    "profile",
+    "entries",
+    "saved",
+    "results",
+    "try",
+    "guide",
+    "claims",
+    "rules",
+    "cookies",
+    "privacy",
+    "terms",
+    "about",
+    "contact",
+    "fairness",
+  ]) {
+    await p.goto(base + "/" + path);
+    await p.locator("html[lang=hi] main :is(h1,h2)").first().waitFor();
+    assert.equal(
+      await p.evaluate(
+        () => document.documentElement.scrollWidth <= innerWidth,
+      ),
+      true,
+      path,
+    );
+  }
+  await p.goto(base + "/guide");
+  for (const locale of ["hi", "en"]) {
+    if (locale === "en") await click("English");
+    const player = p.locator('video[src="/guide-' + locale + '.mp4"]');
+    await player.waitFor();
+    await player.evaluate(async (v) => {
+      v.muted = true;
+      await v.play();
+    });
+    await p.waitForFunction(
+      () => document.querySelector("video").currentTime > 0,
+    );
+    assert.equal(await player.evaluate((v) => Math.round(v.duration)), 42);
+  }
+});
+test("admin photo gallery, draft privacy, Hindi listing, original value and product proof", async (t) => {
+  const p = await browser.newPage();
+  t.after(() => p.close());
+  p.setDefaultTimeout(10000);
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  const fill = (k, v) =>
+    p
+      .locator("form [name=" + k + "]")
+      .first()
+      .fill(v);
+  await p.goto(base + "/login");
+  await fill("handle", operator.handle);
+  await fill("password", password);
+  await click("Sign in");
+  await p.getByRole("link", { name: "Admin", exact: true }).click();
+  await fill("title", "Gallery test");
+  await fill("description", "A sample gallery");
+  await fill("brand", "Studio");
+  await fill("specs", "Internal flash\nCarry strap");
+  await fill("original", "2900");
+  await fill("retail", "2400");
+  await p.getByText("Hindi listing", { exact: true }).click();
+  await fill("titleHi", "नमूना कैमरा");
+  await fill("descriptionHi", "केवल परीक्षण");
+  await fill("capacity", "2");
+  await fill(
+    "ends",
+    new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+  );
+  await p
+    .locator("input[type=file]")
+    .setInputFiles([
+      "public/catalog/camera.webp",
+      "public/catalog/camera-detail.webp",
+    ]);
+  await p.locator(".thumbs img").nth(1).waitFor();
+  await click("Create draft");
+  const card = p.locator("article").filter({ hasText: "Gallery test" });
+  await card.waitFor();
+  const d = (await api("state", operator)).draws.find(
+    (x) => x.title === "Gallery test",
+  );
+  const product = JSON.parse(d.product);
+  assert.equal(product.images.length, 2);
+  const photo = base + "/api/photo/" + d.id + "/" + product.images[0];
+  assert.equal((await fetch(photo)).status, 404);
+  await card.getByRole("button", { name: "Publish" }).click();
+  await card.getByRole("button", { name: "Pause" }).waitFor();
+  const file = await fetch(photo);
+  assert.equal(file.status, 200);
+  assert.equal(
+    createHash("sha256")
+      .update(Buffer.from(await file.arrayBuffer()))
+      .digest("hex"),
+    product.images[0],
+  );
+  await p.goto(base + "/draw/" + d.id);
+  await p.getByText("₹2,900").waitFor();
+  await p.getByText("₹2,400").waitFor();
+  await click("Photo 2");
+  await click("Zoom photo");
+  await p.locator("dialog[open] img").evaluate((image) => image.decode());
+  await click("Close");
+  await enter(d, member);
+  await enter(d, other);
+  await p.reload();
+  await click("Verify result");
+  await p.getByText(/Verified. The roster/).waitFor();
+  const q = await browser.newPage();
+  t.after(() => q.close());
+  q.setDefaultTimeout(7000);
+  await q.goto(base + "/draw/" + d.id);
+  await q.locator(".locale").click();
+  await q.getByRole("heading", { name: "नमूना कैमरा" }).waitFor();
+  await q.route("**/api/state", async (route) => {
+    const r = await route.fetch(),
+      data = await r.json();
+    const item = data.draws.find((x) => x.id === d.id);
+    item.product = item.product.replace("2400", "2401");
+    await route.fulfill({ json: data });
+  });
+  await q.reload();
+  await q.getByRole("button", { name: "नतीजा सत्यापित करें" }).click();
+  await q.getByText(/सत्यापन विफल/).waitFor();
+});
 test("four catalog themes close on schedule, including paused and zero-entry draws", async () => {
   const catalog = (await api("state", member)).draws;
   const sample = (t) => catalog.find((d) => d.title === t);
@@ -644,4 +864,40 @@ test("account closure clears sessions while retaining receipts", async () => {
   await api("remove", member, { confirm: member.handle, current: password });
   assert.equal((await api("state", prior)).user, null);
   assert.equal((await api("proof/" + draw.id)).receipts.length, 2);
+});
+test("browser revokes another session, changes password, recovers, then closes account", async (t) => {
+  const p = await browser.newPage();
+  t.after(() => p.close());
+  p.setDefaultTimeout(9000);
+  const u = await register("recovery_browser");
+  const field = (name) => p.locator("form [name=" + name + "]").first();
+  const click = (name) => p.getByRole("button", { name, exact: true }).click();
+  await p.goto(base + "/login");
+  await field("handle").fill(u.handle);
+  await field("password").fill(password);
+  await click("Sign in");
+  await p.getByText("Other session", { exact: true }).waitFor();
+  await click("Sign out other sessions");
+  await p.getByText("Other sessions signed out.").waitFor();
+  assert.equal((await api("state", u)).user, null);
+  await field("current").fill(password);
+  await field("password").fill(randomBytes(18).toString("hex"));
+  await click("Change password");
+  const code = await p.locator("section.narrow code").innerText();
+  await click("I saved my code");
+  await click("Sign out");
+  await p.waitForURL(base + "/");
+  await p.goto(base + "/recover");
+  await field("handle").fill(u.handle);
+  await field("code").fill(code);
+  await field("password").fill(password);
+  await click("Reset password");
+  assert.notEqual(await p.locator("section.narrow code").innerText(), code);
+  await click("I saved my code");
+  await p.getByText("Close account", { exact: true }).click();
+  await field("confirm").fill(u.handle);
+  await p.locator("details [name=current]").fill(password);
+  await click("Permanently close account");
+  await p.waitForURL(base + "/");
+  await p.getByRole("link", { name: "Register" }).waitFor();
 });

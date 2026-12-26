@@ -148,9 +148,13 @@ export async function auth(
         digest(recovery),
         "member",
         now(),
-        "service-v2",
+        "service-v3",
       );
       check(added, 409, "Choose a different username.");
+      if (body.language) {
+        const { saveProfile } = await import("./media");
+        await saveProfile(q, id, { language: body.language });
+      }
       return { key: await issue(q, id, session), recovery };
     });
   }
@@ -230,6 +234,8 @@ export async function auth(
       return outcome;
     }
     if (action === "profile") {
+      const { saveProfile } = await import("./media");
+      await saveProfile(q, me.id, body);
       await q(
         "UPDATE members SET nickname=?,alerts=? WHERE id=?",
         nickname.parse(body.nickname),

@@ -30,3 +30,12 @@ export const policies = [
 ] as const;
 export const rules = "preview-v1";
 export const themes = ["Audio", "Photography", "Outdoors", "Design"] as const;
+export const emptyProfile = {
+  language: "",
+  fullName: "",
+  address: "",
+  city: "",
+  postal: "",
+  country: "",
+  avatar: "",
+};

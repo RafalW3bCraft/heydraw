@@ -1,3 +1,4 @@
+import { useText } from "./Language";
 import Link from "next/link";
 import { useState } from "react";
 import { Bell, PackageCheck, ShieldCheck } from "lucide-react";
@@ -12,55 +13,65 @@ import {
 import { form, when, type State, type Act } from "./common";
 
 export function AwardDetails({ a }: { a: Award }) {
+  const tr = useText();
+
   return (
     <section className="award">
       <strong>
         {a.mode === "prize"
-          ? "Real prize · " + a.value
-          : "Rehearsal · nothing will ship"}
+          ? tr("Real prize · ") + a.value
+          : tr("Rehearsal · nothing will ship")}
       </strong>
-      <h2>{a.prize}</h2>
+      <h2>{tr(a.prize)}</h2>
       <p>
-        Sponsored by {a.sponsor} · Operated by {a.operator}
+        {tr("Sponsored by")} {tr(a.sponsor)} {tr("· Operated by")} {a.operator}
       </p>
       <p>
-        {a.eligibility}
+        {tr(a.eligibility)}
         <br />
-        {a.delivery}
+        {tr(a.delivery)}
       </p>
       <p>
-        Sign in and respond within {a.hours} hours of selection. Eligibility is
-        checked before dispatch. No payment or redraw.
+        {tr("Sign in and respond within")} {a.hours}{" "}
+        {tr(
+          "hours of selection. Eligibility is checked before dispatch. No payment or redraw.",
+        )}
       </p>
       <a href={a.url} target="_blank" rel="noopener noreferrer">
-        Official rules · {a.version} ↗
+        {tr("Official rules ·")} {a.version} ↗
       </a>
     </section>
   );
 }
 export function CampaignFields({ enabled }: { enabled: boolean }) {
+  const tr = useText();
+
   const [mode, set] = useState("practice");
   return (
     <>
       <label>
-        Draw type
+        {tr("Draw type")}
         <select name="mode" value={mode} onChange={(e) => set(e.target.value)}>
-          <option value="practice">Practice · result only</option>
-          <option value="rehearsal">Rehearsal · test fulfillment</option>
+          <option value="practice">{tr("Practice · result only")}</option>
+          <option value="rehearsal">
+            {tr("Rehearsal · test fulfillment")}
+          </option>
           <option value="prize" disabled={!enabled}>
-            Real prize{enabled ? "" : " · disabled"}
+            {tr("Real prize")}
+            {enabled ? "" : tr(" · disabled")}
           </option>
         </select>
       </label>
       {!enabled && (
         <small>
-          Real prizes require operator details, approved rules, email and
-          scheduled processing.
+          {tr(
+            "Real prizes require operator details, approved rules, email and scheduled processing.",
+          )}
         </small>
       )}
       {mode !== "practice" && (
         <label>
-          Claim window in hours
+          {tr("Claim window in hours")}
           <input
             name="hours"
             type="number"
@@ -74,8 +85,9 @@ export function CampaignFields({ enabled }: { enabled: boolean }) {
       {mode === "prize" && (
         <>
           <p>
-            Free entry for one sponsor-fulfilled item. Check the operator,
-            market and rules version on the draft before publishing.
+            {tr(
+              "Free entry for one sponsor-fulfilled item. Check the operator, market and rules version on the draft before publishing.",
+            )}
           </p>
           {Object.entries({
             sponsor: "Sponsor name",
@@ -86,7 +98,7 @@ export function CampaignFields({ enabled }: { enabled: boolean }) {
             url: "Approved rules URL (HTTPS)",
           }).map(([name, title]) => (
             <label key={name}>
-              {title}
+              {tr(title)}
               <input
                 name={name}
                 type={name === "url" ? "url" : "text"}
@@ -97,8 +109,10 @@ export function CampaignFields({ enabled }: { enabled: boolean }) {
             </label>
           ))}
           <label className="check">
-            <input type="checkbox" name="approved" required />I verified the
-            sponsor, reserved inventory, eligibility and approved rules.
+            <input type="checkbox" name="approved" required />
+            {tr(
+              "I verified the sponsor, reserved inventory, eligibility and approved rules.",
+            )}
           </label>
         </>
       )}
@@ -107,18 +121,23 @@ export function CampaignFields({ enabled }: { enabled: boolean }) {
 }
 type Props = { state: State; act: Act };
 function Contact({ state: { desk }, act }: Props) {
+  const tr = useText();
+
   return (
     <section className="box">
       <span className="eyebrow">
         <ShieldCheck size={16} />
-        Email notifications
+        {tr("Email notifications")}
       </span>
       {desk.email ? (
         <>
-          <p>Verified · {desk.email}</p>
+          <p>
+            {tr("Verified ·")} {desk.email}
+          </p>
           <p className="fine">
-            Choose whether to receive rehearsal updates and support reply
-            alerts. Real prize entries require separate transactional messages.
+            {tr(
+              "Choose whether to receive rehearsal updates and support reply alerts. Real prize entries require separate transactional messages.",
+            )}
           </p>
           <button
             className="outline"
@@ -134,21 +153,22 @@ function Contact({ state: { desk }, act }: Props) {
             }
           >
             {desk.optedIn
-              ? "Turn off optional emails"
-              : "Turn on optional emails"}
+              ? tr("Turn off optional emails")
+              : tr("Turn on optional emails")}
           </button>
         </>
       ) : !desk.mailAvailable ? (
         <p>
-          Practice and rehearsal draws use this inbox. No email is required.
+          {tr(
+            "Practice and rehearsal draws use this inbox. No email is required.",
+          )}
         </p>
       ) : (
         <>
           <p>
-            Verify an address you control to opt into rehearsal and support
-            alerts. Verification is optional for practice. Your address will be
-            available to the operator during fulfillment. Contact support if you
-            need a change.
+            {tr(
+              "Verify an address you control to opt into rehearsal and support alerts. Verification is optional for practice. Your address will be available to the operator during fulfillment. Contact support if you need a change.",
+            )}
           </p>
           <form
             onSubmit={(e) =>
@@ -160,17 +180,19 @@ function Contact({ state: { desk }, act }: Props) {
             }
           >
             <label>
-              Email address
+              {tr("Email address")}
               <input name="email" type="email" autoComplete="email" required />
             </label>
-            <button>{desk.pending ? "Send new code" : "Send code"}</button>
+            <button>
+              {desk.pending ? tr("Send new code") : tr("Send code")}
+            </button>
           </form>
           {desk.pending && (
             <form
               onSubmit={(e) => act("verify-code", form(e), "Email verified.")}
             >
               <label>
-                Confirmation code
+                {tr("Confirmation code")}
                 <input
                   name="code"
                   inputMode="numeric"
@@ -180,9 +202,9 @@ function Contact({ state: { desk }, act }: Props) {
                 />
               </label>
               <small>
-                Expires after 10 minutes. Only the newest code works.
+                {tr("Expires after 10 minutes. Only the newest code works.")}
               </small>
-              <button>Verify email</button>
+              <button>{tr("Verify email")}</button>
             </form>
           )}
         </>
@@ -263,6 +285,8 @@ const member: Partial<Record<Phase, Choice[]>> = {
   ],
 };
 function Case({ c, state, act }: { c: Claim } & Props) {
+  const tr = useText();
+
   const d = state.draws.find((x) => x.id === c.campaign);
   if (!d) return null;
   const a = awardOf(d.rules)!;
@@ -272,52 +296,62 @@ function Case({ c, state, act }: { c: Claim } & Props) {
   return (
     <article className="box case" id={"case-" + c.campaign}>
       <div className="row wrap">
-        <span className="eyebrow">{label(d.rules)}</span>
-        <span className="tag">{phases[c.phase]}</span>
+        <span className="eyebrow">{tr(label(d.rules))}</span>
+        <span className="tag">{tr(phases[c.phase])}</span>
       </div>
       <h2>
         <Link href={"/draw/" + d.id}>{d.title}</Link>
       </h2>
       {a.mode === "rehearsal" ? (
-        <p>Simulation only. Use sample references. Nothing is shipped.</p>
+        <p>
+          {tr("Simulation only. Use sample references. Nothing is shipped.")}
+        </p>
       ) : (
         <p>
-          {a.prize} · {a.sponsor}
+          {tr(a.prize)} · {tr(a.sponsor)}
           <br />
-          {a.delivery} ·{" "}
+          {tr(a.delivery)} ·{" "}
           <a href={a.url} target="_blank" rel="noopener noreferrer">
-            Rules ↗
+            {tr("Rules ↗")}
           </a>
         </p>
       )}
-      <small>Selected receipt</small>
+      <small>{tr("Selected receipt")}</small>
       <code>{d.winner}</code>
       {["invited", "correction"].includes(c.phase) && (
-        <p className="notice">Respond by {when(c.deadline)} local time</p>
+        <p className="notice">
+          {tr("Respond by")} {when(c.deadline)} {tr("local time")}
+        </p>
       )}
-      {c.contact && <p>Verified contact · {c.contact}</p>}
+      {c.contact && (
+        <p>
+          {tr("Verified contact ·")} {c.contact}
+        </p>
+      )}
       {c.tracking && (
         <p>
-          Dispatch reference · <strong>{c.tracking}</strong>
+          {tr("Dispatch reference ·")} <strong>{c.tracking}</strong>
         </p>
       )}
       <ol className="history">
         {events.map((e) => (
           <li key={e.version}>
-            <strong>{phases[e.phase]}</strong> <small>{when(e.at_time)}</small>
-            {e.note && <div>{e.note}</div>}
+            <strong>{tr(phases[e.phase])}</strong>{" "}
+            <small>{when(e.at_time)}</small>
+            {e.note && <div>{tr(e.note)}</div>}
           </li>
         ))}
       </ol>
       {choices.length > 0 && (
         <small>
-          Use a reference only. Keep IDs, addresses, passwords and payment
-          details out of notes. Both parties can read them.
+          {tr(
+            "Use a reference only. Keep IDs, addresses, passwords and payment details out of notes. Both parties can read them.",
+          )}
         </small>
       )}
       {choices.map(([step, title, confirm, note]) => (
         <details key={step}>
-          <summary>{title}</summary>
+          <summary>{tr(title)}</summary>
           <form
             onSubmit={(e) =>
               act(
@@ -347,10 +381,10 @@ function Case({ c, state, act }: { c: Claim } & Props) {
                       )
                     }
                   >
-                    Send decision code
+                    {tr("Send decision code")}
                   </button>
                   <label>
-                    Email decision code
+                    {tr("Email decision code")}
                     <input
                       name="code"
                       required
@@ -363,16 +397,16 @@ function Case({ c, state, act }: { c: Claim } & Props) {
               )}
             {note && (
               <label>
-                {note}
+                {tr(note)}
                 <input name="note" required minLength={3} maxLength={160} />
               </label>
             )}
             {["ship", "replace"].includes(step) && (
               <label>
-                Carrier and tracking reference
+                {tr("Carrier and tracking reference")}
                 <input
                   name="tracking"
-                  placeholder="Carrier ABC123"
+                  placeholder={tr("Carrier ABC123")}
                   minLength={4}
                   maxLength={80}
                   required
@@ -381,10 +415,10 @@ function Case({ c, state, act }: { c: Claim } & Props) {
             )}
             <label className="check">
               <input type="checkbox" required />
-              {confirm}
+              {tr(confirm)}
             </label>
             <label>
-              Current password
+              {tr("Current password")}
               <input
                 type="password"
                 name="current"
@@ -395,14 +429,15 @@ function Case({ c, state, act }: { c: Claim } & Props) {
             <button
               className={["reject", "decline"].includes(step) ? "danger" : ""}
             >
-              {title}
+              {tr(title)}
             </button>
           </form>
         </details>
       ))}
       {!choices.length && (
         <small>
-          Updated {when(c.updated)} · <Link href="/contact">Get help</Link>
+          {tr("Updated")} {when(c.updated)} ·{" "}
+          <Link href="/contact">{tr("Get help")}</Link>
         </small>
       )}
     </article>
@@ -452,6 +487,8 @@ function report(state: State) {
   setTimeout(() => URL.revokeObjectURL(url), 30000);
 }
 export default function Claims({ state, act }: Props) {
+  const tr = useText();
+
   const { desk, user } = state;
   const admin = user?.role === "admin";
   const [filter, set] = useState("All");
@@ -466,52 +503,54 @@ export default function Claims({ state, act }: Props) {
     <>
       <span className="eyebrow">
         <PackageCheck size={17} />{" "}
-        {admin ? "Operator workspace" : "Winner center"}
+        {admin ? tr("Operator workspace") : tr("Winner center")}
       </span>
-      <h1>{admin ? "Fulfillment" : "Claims & updates"}</h1>
+      <h1>{admin ? tr("Fulfillment") : tr("Claims & updates")}</h1>
       {!user ? (
         <section className="box prose">
-          <h2>How claims work</h2>
+          <h2>{tr("How claims work")}</h2>
           <p>
-            Practice draws end with a result. A rehearsal lets you try every
-            step without receiving a real prize.
+            {tr(
+              "Practice draws end with a result. A rehearsal lets you try every step without receiving a real prize.",
+            )}
           </p>
-          <h2>1. Check the selected receipt</h2>
+          <h2>{tr("1. Check the selected receipt")}</h2>
           <p>
-            Use Verify result on your draw. Only the account holding the
-            selected entry can respond here.
+            {tr(
+              "Use Verify result on your draw. Only the account holding the selected entry can respond here.",
+            )}
           </p>
-          <h2>2. Respond before the deadline</h2>
+          <h2>{tr("2. Respond before the deadline")}</h2>
           <p>
-            Check the rules and submit your claim with your password. An
-            operator reviews eligibility. If a correction is requested, check
-            your new deadline here.
+            {tr(
+              "Check the rules and submit your claim with your password. An operator reviews eligibility. If a correction is requested, check your new deadline here.",
+            )}
           </p>
-          <h2>3. Track delivery</h2>
+          <h2>{tr("3. Track delivery")}</h2>
           <p>
-            For real prizes, follow the published sponsor instructions. Confirm
-            receipt or report an issue here. Never pay a fee or send passwords,
-            personal documents or card details to support.
+            {tr(
+              "For real prizes, follow the published sponsor instructions. Confirm receipt or report an issue here. Never pay a fee or send passwords, personal documents or card details to support.",
+            )}
           </p>
           <Link href="/login?next=claims" className="btn">
-            Sign in to view claims
+            {tr("Sign in to view claims")}
           </Link>
         </section>
       ) : (
         <div className="split claims">
           <div>
             <div className="row wrap">
-              <h2>{admin ? "Review queue" : "My claims"}</h2>
+              <h2>{admin ? tr("Review queue") : tr("My claims")}</h2>
               <select
-                aria-label="Filter claims"
+                aria-label={tr("Filter claims")}
                 value={filter}
                 onChange={(e) => set(e.target.value)}
               >
-                <option>All</option>
-                <option>Needs action</option>
+                <option value="All">{tr("All")}</option>
+                <option value="Needs action">{tr("Needs action")}</option>
                 {Object.entries(phases).map(([id, t]) => (
                   <option key={id} value={id}>
-                    {t}
+                    {tr(t)}
                   </option>
                 ))}
               </select>
@@ -526,13 +565,14 @@ export default function Claims({ state, act }: Props) {
             ))}
             {!claims.length && (
               <section className="box">
-                <h2>No matching claims</h2>
+                <h2>{tr("No matching claims")}</h2>
                 <p>
-                  Claims appear here after a prize draw or rehearsal selects a
-                  receipt. Practice results stay on the draw page.
+                  {tr(
+                    "Claims appear here after a prize draw or rehearsal selects a receipt. Practice results stay on the draw page.",
+                  )}
                 </p>
                 <Link href={admin ? "/admin" : "/entries"}>
-                  {admin ? "Manage campaigns" : "My entries"}
+                  {admin ? tr("Manage campaigns") : tr("My entries")}
                 </Link>
               </section>
             )}
@@ -540,35 +580,39 @@ export default function Claims({ state, act }: Props) {
           <div>
             {admin ? (
               <section className="box">
-                <h2>Fulfillment report</h2>
+                <h2>{tr("Fulfillment report")}</h2>
                 <p>
                   {desk.claims.filter((c) => c.phase === "received").length}{" "}
-                  confirmed received ·{" "}
+                  {tr("confirmed received ·")}{" "}
                   {desk.claims.filter((c) => c.phase === "disputed").length}{" "}
-                  open disputes
+                  {tr("open disputes")}
                 </p>
                 <button
                   className="outline"
                   disabled={!desk.claims.length}
                   onClick={() => report(state)}
                 >
-                  Download all cases
+                  {tr("Download all cases")}
                 </button>
                 <p className="fine">
-                  Campaign totals, timings and outcomes. Excludes contacts,
-                  notes and tracking.
+                  {tr(
+                    "Campaign totals, timings and outcomes. Excludes contacts, notes and tracking.",
+                  )}
                 </p>
                 <hr />
-                <h2>Notification delivery</h2>
+                <h2>{tr("Notification delivery")}</h2>
                 <p>
-                  {desk.mailAvailable ? "Email configured" : "In-app only"} ·{" "}
-                  {desk.queued} queued · {desk.mailFailures} failed
+                  {desk.mailAvailable
+                    ? tr("Email configured")
+                    : tr("In-app only")}{" "}
+                  · {desk.queued} {tr("queued ·")} {desk.mailFailures}{" "}
+                  {tr("failed")}
                 </p>
                 {desk.mailFailures > 0 && (
                   <button
                     onClick={() => act("retry-mail", {}, "Retry queued.")}
                   >
-                    Retry failed emails
+                    {tr("Retry failed emails")}
                   </button>
                 )}
               </section>
@@ -577,33 +621,35 @@ export default function Claims({ state, act }: Props) {
             )}
             <section className="box">
               <h2>
-                <Bell size={18} /> Inbox
+                <Bell size={18} /> {tr("Inbox")}
               </h2>
               {desk.notices.some((n) => !n.seen) && (
                 <button
                   className="outline"
                   onClick={() => act("seen", {}, "Inbox marked as read.")}
                 >
-                  Mark all as read
+                  {tr("Mark all as read")}
                 </button>
               )}
               {!desk.notices.length && (
-                <p>Claim updates and support replies will appear here.</p>
+                <p>
+                  {tr("Claim updates and support replies will appear here.")}
+                </p>
               )}
               {desk.notices.map((n) => (
                 <div key={n.id}>
                   <hr />
                   <small>
-                    {!n.seen ? "● New · " : ""}
+                    {!n.seen ? tr("● New · ") : ""}
                     {when(n.at_time)}
                   </small>
-                  <p>{n.message}</p>
+                  <p>{tr(n.message)}</p>
                   {n.campaign ? (
                     <a href={"#case-" + n.campaign} onClick={() => set("All")}>
                       {state.draws.find((d) => d.id === n.campaign)?.title}
                     </a>
                   ) : (
-                    <Link href="/contact">View reply</Link>
+                    <Link href="/contact">{tr("View reply")}</Link>
                   )}
                 </div>
               ))}

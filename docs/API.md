@@ -1,6 +1,6 @@
 # Heydraw API
 
-All data responses are private and uncached. The application uses same-origin JSON requests with the X-Heydraw header set to 1 for POST. The browser sends the host-only session cookie. Expect JSON error messages with HTTP 400 for invalid data, 401 for missing sign-in, 403 for permission failures, 404 for unavailable records, 409 for conflicting state and 429 for throttling.
+All JSON responses are private and uncached. The application uses same-origin JSON requests with the X-Heydraw header set to 1 for POST. The browser sends the host-only session cookie. Expect JSON error messages with HTTP 400 for invalid data, 401 for missing sign-in, 403 for permission failures, 404 for unavailable records, 409 for conflicting state and 429 for throttling.
 
 | Route under /api | Contract |
 | --- | --- |
@@ -15,9 +15,17 @@ All data responses are private and uncached. The application uses same-origin JS
 | POST create, publish, pause, cancel | Admin lifecycle. Capacity from 2 to 10,000. Deadline as UTC epoch seconds within 90 days. Publish resumes paused draws. Only empty campaigns can be cancelled. |
 | POST support, reply | Private member question and operator reply |
 
+## Profiles and media
+
+GET state includes the account language. GET state?profile=1 includes the signed-in user's private profile. POST profile takes the existing nickname and alerts plus optional language (en or hi), fullName, address, city, postal, country and avatar. An empty avatar clears it. POST register accepts an optional language. The form compresses images in the browser before submission. Supply JPEG data URLs, up to 120,000 characters for avatars or 450,000 per product photo. The service re-encodes each image as WebP and drops metadata.
+
+POST create supports a description up to 1,500 characters, brand, specs, original, retail, currency (INR, USD, GBP, EUR), titleHi, descriptionHi, specsHi and images (at most six). Prices are decimal strings with up to two fractional digits. Price fields are optional. When there is a real award its official value controls the retail price. Total request bounds are 2,800,000 bytes for creation, 135,000 for profile and 8,192 for other standard forms.
+
+GET photo/{campaign UUID}/{digest} serves WebP bytes. Only administrators may see unpublished media. Published product photos are publicly cacheable. Compare the SHA-256 of the returned bytes with the corresponding image identifier in the product string to check a photo independently. The result verifier compares the committed identifiers as part of the listing. It does not fetch every photo. Presentation-only catalog examples have no product string.
+
 ## Selection specification
 
-Use UTF-8 JSON arrays without whitespace and lowercase SHA-256 hex digests. The version string is heydraw-1. The commitment hashes the array of version, ID, title, description, capacity, deadline, theme, rules version and secret seed. Each accepted entry has a random 128-bit hex receipt. The roster hash covers the sorted receipt array. For a counter starting at zero, hash the array of version, commitment, secret, roster hash and counter. Read the first eight hex digits as an unsigned integer. Accept values smaller than floor(2^32 / count) times count. Otherwise increment the counter and repeat. The selected position is the accepted value modulo count.
+Use UTF-8 JSON arrays without whitespace and lowercase SHA-256 hex digests. The version string is heydraw-1. The commitment hashes the array of version, ID, title, description, capacity, deadline, theme, rules version and secret seed. When product is a nonempty string, insert that exact string immediately before the secret seed. Do not parse and reserialize it for verification. Legacy draws omit this field. Each accepted entry has a random 128-bit hex receipt. The roster hash covers the sorted receipt array. For a counter starting at zero, hash the array of version, commitment, secret, roster hash and counter. Read the first eight hex digits as an unsigned integer. Accept values smaller than floor(2^32 / count) times count. Otherwise increment the counter and repeat. The selected position is the accepted value modulo count.
 
 The server locks each campaign in Postgres or acquires an immediate SQLite write transaction. Only one primary result can exist and the winning receipt must refer to an entry in that campaign. An empty expired draw is cancelled. The first data request after the deadline finalizes pending results. There is no continuous worker. Compare a previously saved commitment to the published one. This process does not independently establish roster eligibility or operator integrity.
 

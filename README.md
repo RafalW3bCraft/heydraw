@@ -4,6 +4,10 @@ Free practice draws with account-bound receipts and a browser-verifiable result.
 
 **Hosted preview only.** Product drawings are illustrations. There are no physical prizes, paid entries, purchase requirements or cash awards. The catalog starts with zero entrants. Accounts use pseudonyms and recovery codes. One account does not prove a person's identity.
 
+[Watch the English and Hindi video guide](https://heydraw.onrender.com/guide) · [Product publishing guide](docs/PRODUCT_PLAN.md)
+
+Guests can switch languages in the header. Signed-in users can choose English or हिन्दी in Profile and save settings to carry the preference to other devices. Add a private photo and optional sample address there. Product pages support a zoomable gallery, brand, specifications, a live countdown and price comparisons. Demo prices are illustrative. All entries remain free.
+
 [Try the interactive guide](https://heydraw.onrender.com/try) · [Permissions, draw design and project comparisons](docs/DRAW_REVIEW.md)
 
 ## Local setup

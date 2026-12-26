@@ -1,99 +1,107 @@
+import { useText } from "./Language";
+import { useState } from "react";
+import { ProductFields } from "./Product";
 import Link from "next/link";
 import { when, form, type State, type AdminData, type Act } from "./common";
 import { CampaignFields } from "./Claims";
 import { awardOf, label } from "@/lib/awards";
 import { themes } from "@/lib/model";
 function Readiness({ data }: { data: AdminData["operations"] }) {
+  const tr = useText();
+
   const checks = Object.entries(data.checks);
   const passed = checks.filter(([, ok]) => ok).length;
   const ready = passed === checks.length;
   return (
     <section className="box launch">
       <div className="row wrap">
-        <span className="eyebrow">Prize operations</span>
+        <span className="eyebrow">{tr("Prize operations")}</span>
         <span className="tag">
-          {ready ? "Configuration present" : "Prize publishing off"}
+          {ready ? tr("Configuration present") : tr("Prize publishing off")}
         </span>
       </div>
       {data.previewEnabled && (
         <div className="award">
-          <strong>Hourly preview maintenance</strong>
+          <strong>{tr("Hourly preview maintenance")}</strong>
           <p>
             {data.previewRun
-              ? "Last successful run · " + when(data.previewRun)
-              : "Waiting for the first scheduled run."}
+              ? tr("Last successful run · ") + when(data.previewRun)
+              : tr("Waiting for the first scheduled run.")}
           </p>
           <small>
-            Draws also close on visits. The preview schedule does not enable
-            prize publishing.
+            {tr(
+              "Draws also close on visits. The preview schedule does not enable prize publishing.",
+            )}
           </small>
         </div>
       )}
-      <h2>Launch checklist</h2>
+      <h2>{tr("Launch checklist")}</h2>
       <p>
-        {passed} of {checks.length} technical checks passed. Confirm sponsor
-        inventory, approved rules and a successful delivery test before
-        publishing.
+        {passed} {tr("of")} {checks.length}{" "}
+        {tr(
+          "technical checks passed. Confirm sponsor inventory, approved rules and a successful delivery test before publishing.",
+        )}
       </p>
       <progress
-        aria-label="Launch configuration"
+        aria-label={tr("Launch configuration")}
         value={passed}
         max={checks.length}
       />
       <details>
-        <summary>Review configuration</summary>
+        <summary>{tr("Review configuration")}</summary>
         <ul>
           {checks.map(([name, ok]) => (
             <li key={name}>
-              <span>{name}</span>
+              <span>{tr(name)}</span>
               <strong className={ok ? "" : "waiting"}>
-                {ok ? "Ready" : "Pending"}
+                {ok ? tr("Ready") : tr("Pending")}
               </strong>
             </li>
           ))}
         </ul>
         <small>
           {data.lastRun
-            ? "Last prize maintenance · " + when(data.lastRun)
-            : "No commercial maintenance run recorded."}
+            ? tr("Last prize maintenance · ") + when(data.lastRun)
+            : tr("No commercial maintenance run recorded.")}
         </small>
       </details>
       <details open={data.issues.length > 0 || undefined}>
-        <summary>Prize email outcomes</summary>
+        <summary>{tr("Prize email outcomes")}</summary>
         {Object.keys(data.delivery).length ? (
           <ul>
             {Object.entries(data.delivery).map(([key, count]) => (
               <li key={key}>
-                <span>{key}</span>
+                <span>{tr(key)}</span>
                 <strong>{count}</strong>
               </li>
             ))}
           </ul>
         ) : (
-          <p>No tracked claim emails yet.</p>
+          <p>{tr("No tracked claim emails yet.")}</p>
         )}
         <p className="fine">
-          Accepted means the provider took the message. Delivered means the
-          recipient’s mail server accepted it. Neither confirms that the winner
-          read it.
+          {tr(
+            "Accepted means the provider took the message. Delivered means the recipient’s mail server accepted it. Neither confirms that the winner read it.",
+          )}
         </p>
         {data.issues.length > 0 && (
           <>
-            <h3>Recent delivery issues</h3>
+            <h3>{tr("Recent delivery issues")}</h3>
             <p>
-              Check the provider and follow the published support process before
-              sending again.
+              {tr(
+                "Check the provider and follow the published support process before sending again.",
+              )}
             </p>
             {data.issues.map((issue, i) => (
               <p key={i}>
                 {issue.campaign ? (
                   <Link href={"/claims#case-" + issue.campaign}>
-                    Review claim
+                    {tr("Review claim")}
                   </Link>
                 ) : (
-                  <a href="#support">Review support</a>
+                  <a href="#support">{tr("Review support")}</a>
                 )}{" "}
-                · {issue.status} · {when(issue.updated)}
+                · {tr(issue.status)} · {when(issue.updated)}
               </p>
             ))}
           </>
@@ -111,25 +119,29 @@ export default function Admin({
   admin: AdminData;
   act: Act;
 }) {
+  const tr = useText();
+
+  const [uploading, setUploading] = useState(false);
+  const [images, setImages] = useState<string[]>([]);
   return (
     <>
-      <span className="eyebrow">Operator workspace</span>
-      <h1>Administration</h1>
+      <span className="eyebrow">{tr("Operator workspace")}</span>
+      <h1>{tr("Administration")}</h1>
       <p>
         <Link className="btn" href="/claims">
-          Open fulfillment ·{" "}
+          {tr("Open fulfillment ·")}{" "}
           {
             state.desk.claims.filter((c) =>
               ["submitted", "approved", "disputed"].includes(c.phase),
             ).length
           }{" "}
-          to review
+          {tr("to review")}
         </Link>
       </p>
       <div className="row stats">
         {Object.entries(admin.stats).map(([k, v]) => (
           <div className="box" key={k}>
-            <small>{k}</small>
+            <small>{tr(k)}</small>
             <h2>{v}</h2>
           </div>
         ))}
@@ -138,10 +150,11 @@ export default function Admin({
       <div className="split">
         <div>
           <section className="box">
-            <h2>New draw</h2>
+            <h2>{tr("New draw")}</h2>
             <p>
-              Review the details before publishing. Terms are locked when you
-              create a draft.
+              {tr(
+                "Review the details before publishing. Terms are locked when you create a draft.",
+              )}
             </p>
             <form
               onSubmit={async (e) => {
@@ -152,6 +165,7 @@ export default function Admin({
                     "create",
                     {
                       ...b,
+                      images,
                       approved: b.approved === "on",
                       capacity: Number(b.capacity),
                       ends: Math.floor(
@@ -160,34 +174,43 @@ export default function Admin({
                     },
                     "Draft created.",
                   )
-                )
+                ) {
                   f.reset();
+                  setImages([]);
+                }
               }}
             >
               <CampaignFields enabled={state.desk.enabled} />
               <label>
-                Draw title
+                {tr("Draw title")}
                 <input name="title" required minLength={3} maxLength={64} />
               </label>
               <label>
-                Description
+                {tr("Description")}
                 <textarea
                   name="description"
                   required
                   minLength={6}
-                  maxLength={180}
+                  maxLength={1500}
                 />
               </label>
+              <ProductFields
+                preparing={setUploading}
+                values={images}
+                update={setImages}
+              />
               <label>
-                Illustration
+                {tr("Illustration")}
                 <select name="theme">
                   {themes.map((t) => (
-                    <option key={t}>{t}</option>
+                    <option key={t} value={t}>
+                      {tr(t)}
+                    </option>
                   ))}
                 </select>
               </label>
               <label>
-                Capacity
+                {tr("Capacity")}
                 <input
                   name="capacity"
                   type="number"
@@ -197,16 +220,16 @@ export default function Admin({
                 />
               </label>
               <label>
-                Deadline in local time
+                {tr("Deadline in local time")}
                 <input name="ends" type="datetime-local" required />
               </label>
-              <small>From two minutes to 90 days ahead.</small>
-              <button>Create draft</button>
+              <small>{tr("From two minutes to 90 days ahead.")}</small>
+              <button disabled={uploading}>{tr("Create draft")}</button>
             </form>
           </section>
           <section className="box">
-            <h2 id="support">Support requests</h2>
-            {!admin.messages.length && <p>Inbox clear.</p>}
+            <h2 id="support">{tr("Support requests")}</h2>
+            {!admin.messages.length && <p>{tr("Inbox clear.")}</p>}
             {admin.messages.map((m) => (
               <div key={m.id}>
                 <hr />
@@ -221,7 +244,7 @@ export default function Admin({
                     }
                   >
                     <label>
-                      Reply
+                      {tr("Reply")}
                       <textarea
                         name="answer"
                         required
@@ -229,7 +252,7 @@ export default function Admin({
                         maxLength={1000}
                       />
                     </label>
-                    <button>Send reply</button>
+                    <button>{tr("Send reply")}</button>
                   </form>
                 )}
               </div>
@@ -237,7 +260,7 @@ export default function Admin({
           </section>
         </div>
         <section className="box">
-          <h2>Campaigns</h2>
+          <h2>{tr("Campaigns")}</h2>
           {state.draws.map((d) => (
             <article key={d.id}>
               <hr />
@@ -245,25 +268,29 @@ export default function Admin({
                 <Link prefetch={false} href={"/draw/" + d.id}>
                   {d.title}
                 </Link>
-                <span className="tag">{d.state}</span>
+                <span className="tag">{tr(d.state)}</span>
               </div>
               <p>
-                {label(d.rules)} · {d.count} / {d.capacity} · {when(d.ends)}
+                {tr(label(d.rules))} · {d.count} / {d.capacity} · {when(d.ends)}
               </p>
               {d.state === "closed" && awardOf(d.rules) ? (
                 <p>
-                  <Link href={"/claims#case-" + d.id}>View fulfillment</Link>
+                  <Link href={"/claims#case-" + d.id}>
+                    {tr("View fulfillment")}
+                  </Link>
                 </p>
               ) : (
                 d.state === "closed" && (
                   <p className="fine">
                     {d.acknowledged
-                      ? "Result acknowledged"
-                      : "Awaiting winner acknowledgement"}
+                      ? tr("Result acknowledged")
+                      : tr("Awaiting winner acknowledgement")}
                   </p>
                 )
               )}
-              {d.state === "cancelled" && <p className="fine">{d.reason}</p>}
+              {d.state === "cancelled" && (
+                <p className="fine">{tr(d.reason || "")}</p>
+              )}
               {!d.closed && (
                 <>
                   <button
@@ -274,7 +301,9 @@ export default function Admin({
                       if (
                         real &&
                         !window.confirm(
-                          "Publish this real prize? Confirm you reviewed the locked terms and have reserved the item.",
+                          tr(
+                            "Publish this real prize? Confirm you reviewed the locked terms and have reserved the item.",
+                          ),
                         )
                       )
                         return;
@@ -286,14 +315,14 @@ export default function Admin({
                     }}
                   >
                     {d.state === "open"
-                      ? "Pause"
+                      ? tr("Pause")
                       : d.state === "paused"
-                        ? "Resume"
-                        : "Publish"}
+                        ? tr("Resume")
+                        : tr("Publish")}
                   </button>
                   {!d.count && (
                     <details>
-                      <summary>Cancel empty campaign</summary>
+                      <summary>{tr("Cancel empty campaign")}</summary>
                       <form
                         onSubmit={(e) =>
                           act("cancel", { ...form(e), id: d.id }, "Cancelled.")
@@ -301,8 +330,8 @@ export default function Admin({
                       >
                         <label>
                           {d.state === "draft"
-                            ? "Internal reason"
-                            : "Public reason"}
+                            ? tr("Internal reason")
+                            : tr("Public reason")}
                           <input
                             name="reason"
                             minLength={4}
@@ -310,7 +339,9 @@ export default function Admin({
                             required
                           />
                         </label>
-                        <button className="danger">Confirm cancellation</button>
+                        <button className="danger">
+                          {tr("Confirm cancellation")}
+                        </button>
                       </form>
                     </details>
                   )}
@@ -321,10 +352,10 @@ export default function Admin({
         </section>
       </div>
       <section className="box">
-        <h2>Recent audit events</h2>
+        <h2>{tr("Recent audit events")}</h2>
         {admin.events.map((a, i) => (
           <p key={i}>
-            {when(a.at_time)} · {a.action}
+            {when(a.at_time)} · {tr(a.action)}
             <br />
             <small>
               {a.actor.slice(0, 12)} → {a.subject}

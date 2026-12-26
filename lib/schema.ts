@@ -17,6 +17,16 @@ CREATE TABLE IF NOT EXISTS campaigns(
  secret TEXT NOT NULL, commitment TEXT NOT NULL, created INTEGER NOT NULL, closed INTEGER,
  reason TEXT, rules TEXT NOT NULL
 );
+CREATE TABLE IF NOT EXISTS profiles(
+ member TEXT PRIMARY KEY REFERENCES members(id) ON DELETE CASCADE, details TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS products(
+ campaign TEXT PRIMARY KEY REFERENCES campaigns(id), details TEXT NOT NULL
+);
+CREATE TABLE IF NOT EXISTS photos(
+ campaign TEXT REFERENCES campaigns(id), digest TEXT NOT NULL, image TEXT NOT NULL,
+ PRIMARY KEY(campaign,digest)
+);
 CREATE TABLE IF NOT EXISTS tickets(
  campaign TEXT NOT NULL REFERENCES campaigns(id), member TEXT NOT NULL,
  receipt TEXT UNIQUE NOT NULL, entered INTEGER NOT NULL, rules TEXT NOT NULL,

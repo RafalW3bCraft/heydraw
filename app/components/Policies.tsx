@@ -1,3 +1,4 @@
+import { useText } from "./Language";
 import Link from "next/link";
 const pages: Record<string, [string, string][]> = {
   terms: [
@@ -21,7 +22,7 @@ const pages: Record<string, [string, string][]> = {
   privacy: [
     [
       "Information you provide",
-      "We store a username, nickname, salted password hash, recovery code digest, role, sign-up time, terms version and notification preference. We also keep session digests, saved draws, entry receipts, support messages and replies. Use a pseudonym. Please do not provide payment details, identity documents or shipping information.",
+      "We store a username, nickname, salted password hash, recovery code digest, role, sign-up time, terms version and notification preference. We also keep session digests, saved draws, entry receipts, support messages and replies. Use a pseudonym. Language, name, photo and address are optional profile settings. Only you can see them in the app. They are not used for shipping. Clear and save to remove them, or close the account. Use sample data in this preview. Never provide payment details or identity documents.",
     ],
     [
       "Claims and contact details",
@@ -47,7 +48,7 @@ const pages: Record<string, [string, string][]> = {
     ],
     [
       "Your choices",
-      "Sign out to invalidate this session or revoke other sessions in Profile. Blocking cookies prevents login and entry. You can still browse public pages. We do not set advertising cookies or store entries in browser storage.",
+      "Sign out to invalidate this session or revoke other sessions in Profile. Blocking cookies prevents login and entry. You can still browse public pages. This browser remembers your language in local storage. We do not set advertising cookies or store entries in browser storage.",
     ],
   ],
   rules: [
@@ -79,7 +80,7 @@ const pages: Record<string, [string, string][]> = {
   fairness: [
     [
       "Before you join",
-      "The server creates a private random seed and publishes a SHA-256 commitment covering that seed, the draw ID, title, description, capacity, deadline, category and rules version. Use Download receipt after entering. Keep the file private. It includes the original commitment.",
+      "The server creates a private random seed and publishes a SHA-256 commitment covering that seed, the draw ID, title, description, capacity, deadline, category and rules version. Use Download receipt after entering. New product listings also commit to product details and photo identifiers. Sample prices and illustrations on legacy previews are outside the commitment. Keep your receipt private.",
     ],
     [
       "When entries close",
@@ -118,6 +119,8 @@ export default function Policies({
   page: string;
   email: string;
 }) {
+  const tr = useText();
+
   const names: Record<string, string> = {
     privacy: "Privacy notice",
     rules: "Draw rules",
@@ -129,21 +132,22 @@ export default function Policies({
   };
   return (
     <article className="box prose">
-      <span className="eyebrow">Service v2 · 25 December 2026</span>
-      <h1>{names[page]}</h1>
+      <span className="eyebrow">{tr("Service v3 · 26 December 2026")}</span>
+      <h1>{tr(names[page])}</h1>
       {pages[page]?.map(([title, text]) => (
         <section key={title}>
-          <h2>{title}</h2>
-          <p>{text}</p>
+          <h2>{tr(title)}</h2>
+          <p>{tr(text)}</p>
         </section>
       ))}
       <hr />
       <p>
-        Heydraw team · <a href={"mailto:" + email}>{email}</a>
+        {tr("Heydraw team ·")} <a href={"mailto:" + email}>{email}</a>
       </p>
-      <Link href="/rules">Draw rules</Link> ·{" "}
-      <Link href="/fairness">Verification</Link> ·{" "}
-      <Link href="/claims">Claims</Link> · <Link href="/contact">Support</Link>
+      <Link href="/rules">{tr("Draw rules")}</Link> ·{" "}
+      <Link href="/fairness">{tr("Verification")}</Link> ·{" "}
+      <Link href="/claims">{tr("Claims")}</Link> ·{" "}
+      <Link href="/contact">{tr("Support")}</Link>
     </article>
   );
 }

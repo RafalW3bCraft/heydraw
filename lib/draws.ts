@@ -1,3 +1,4 @@
+import { listing } from "./media";
 import { randomBytes, randomUUID } from "node:crypto";
 import { z } from "zod";
 import { now, lock, tx, type Query } from "./db";
@@ -11,7 +12,7 @@ import { rules, themes, type Member } from "./model";
 type Row = Terms & { secret: string; commitment: string; state: string };
 const spec = z.object({
   title: z.string().trim().min(3).max(64),
-  description: z.string().trim().min(6).max(180),
+  description: z.string().trim().min(6).max(1500),
   capacity: z.number().int().min(2).max(10000),
   theme: z.enum(themes),
   ends: z
@@ -25,8 +26,10 @@ async function create(
   input: z.infer<typeof spec>,
   sample = false,
   terms: string = rules,
+  body: Record<string, unknown> = {},
 ) {
-  const d = { ...input, id: randomUUID(), rules: terms };
+  const { product, photos } = await listing(body, terms);
+  const d = { ...input, product, id: randomUUID(), rules: terms };
   const seed = randomBytes(32).toString("hex");
   await q(
     "INSERT INTO campaigns(id,title,description,theme,capacity,ends,state,secret,commitment,created,rules) VALUES(?,?,?,?,?,?,?,?,?,?,?)",
@@ -42,6 +45,9 @@ async function create(
     now(),
     terms,
   );
+  if (product) await q("INSERT INTO products VALUES(?,?)", d.id, product);
+  for (const [digest, bytes] of photos)
+    await q("INSERT INTO photos VALUES(?,?,?)", d.id, digest, bytes);
   await audit(q, actor, sample ? "Preview opened" : "Draft created", d.id);
   return d.id;
 }
@@ -130,11 +136,12 @@ async function finish(q: Query, d: Row, reason: string) {
 }
 export async function list(q: Query, m: Member | null) {
   return q<Campaign>(
-    `SELECT c.id,c.title,c.description,c.theme,c.capacity,c.ends,c.commitment,c.state,c.closed,c.reason,c.rules,
+    `SELECT c.id,c.title,c.description,c.theme,c.capacity,c.ends,c.commitment,c.state,c.closed,c.reason,c.rules,p.details AS product,
+ CASE WHEN EXISTS(SELECT 1 FROM events WHERE subject=c.id AND action='Preview opened') THEN 1 ELSE 0 END AS example,
  (SELECT count(*) FROM tickets WHERE campaign=c.id) AS count,
  t.receipt AS mine,r.receipt AS winner,r.acknowledged,
  CASE WHEN f.member IS NULL THEN 0 ELSE 1 END AS favorite
- FROM campaigns c LEFT JOIN results r ON r.campaign=c.id
+ FROM campaigns c LEFT JOIN products p ON p.campaign=c.id LEFT JOIN results r ON r.campaign=c.id
  LEFT JOIN tickets t ON t.campaign=c.id AND t.member=?
  LEFT JOIN favorites f ON f.campaign=c.id AND f.member=?
  WHERE ?=1 OR (c.state<>'draft' AND (c.state<>'cancelled' OR EXISTS (
@@ -217,6 +224,7 @@ export async function change(
           spec.parse(b),
           false,
           await campaignRules(q, b),
+          b,
         ),
       };
     const id = z.string().uuid().parse(b.id);

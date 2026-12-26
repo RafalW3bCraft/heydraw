@@ -1,3 +1,4 @@
+import { hindi } from "./language";
 import {
   randomInt,
   randomUUID,
@@ -15,7 +16,20 @@ export function mailReady() {
     /^https:\/\/[a-z0-9.-]+$/i.test(process.env.APP_ORIGIN || "")
   );
 }
-async function deliver(email: string, message: string, id: string) {
+async function deliver(
+  email: string,
+  message: string,
+  id: string,
+  member: string,
+  hindiMessage?: string,
+) {
+  const [profile] = await tx((q) =>
+    q<{ details: string }>(
+      "SELECT details FROM profiles WHERE member=?",
+      member,
+    ),
+  );
+  const hi = profile && JSON.parse(profile.details).language === "hi";
   const response = await fetch("https://api.resend.com/emails", {
     method: "POST",
     headers: {
@@ -26,12 +40,16 @@ async function deliver(email: string, message: string, id: string) {
     body: JSON.stringify({
       from: process.env.MAIL_FROM,
       to: [email],
-      subject: "Heydraw account update",
-      text:
-        message +
-        "\n\nOpen Heydraw directly at " +
-        process.env.APP_ORIGIN +
-        "/claims. Never pay a claim fee or share a code.",
+      subject: hi ? "Heydraw खाते की सूचना" : "Heydraw account update",
+      text: hi
+        ? (hindiMessage || hindi(message)) +
+          "\n\nसीधे Heydraw खोलें " +
+          process.env.APP_ORIGIN +
+          "/claims । दावा शुल्क कभी न दें और कोड किसी को न बताएँ।"
+        : message +
+          "\n\nOpen Heydraw directly at " +
+          process.env.APP_ORIGIN +
+          "/claims. Never pay a claim fee or share a code.",
     }),
     signal: AbortSignal.timeout(5000),
     redirect: "error",
@@ -77,6 +95,10 @@ export async function contact(
         code +
         ". Enter it in the browser where you requested it within 10 minutes. Ignore unexpected requests.",
       randomUUID(),
+      m.id,
+      "आपका Heydraw पुष्टि कोड " +
+        code +
+        " है। दस मिनट के भीतर उसी ब्राउज़र में दर्ज करें। अगर कोड नहीं माँगा था तो इस संदेश को अनदेखा करें।",
     ).catch(() => false);
     check(ok, 503, "Could not send a code. Please try later.");
   } else {
@@ -194,7 +216,9 @@ export async function flush() {
     if (!row) break;
     const ok =
       row.email &&
-      (await deliver(row.email, row.message, row.id).catch(() => null));
+      (await deliver(row.email, row.message, row.id, row.member).catch(
+        () => null,
+      ));
     if (ok) sent++;
     await tx(async (q) => {
       const updated = await q(
@@ -328,6 +352,14 @@ export async function sendDecision(
       code +
       ". It expires in ten minutes. If you did not request this, contact support.",
     randomUUID(),
+    m.id,
+    "ड्रॉ " +
+      id +
+      " में इस निर्णय की पुष्टि करें — " +
+      hindi(step) +
+      "। कोड " +
+      code +
+      " दस मिनट तक मान्य है। अगर आपने कोड नहीं माँगा था तो सहायता लें।",
   ).catch(() => false);
   check(ok, 503, "Delivery failed. Please request another code later.");
   return { ok: true };

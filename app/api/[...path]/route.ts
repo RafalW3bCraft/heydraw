@@ -57,8 +57,31 @@ export async function GET(req: NextRequest) {
       await tx((q) => q("SELECT 1"));
       return send({ ok: true });
     }
-    await refresh();
     const session = req.cookies.get(cookie)?.value || "";
+    const image = path.match(/^photo\/([a-f0-9-]{36})\/([a-f0-9]{64})$/);
+    if (image)
+      return await tx(async (q) => {
+        const admin = (await who(q, session))?.role === "admin";
+        const [row] = await q<{ image: string }>(
+          "SELECT p.image FROM photos p WHERE p.campaign=? AND p.digest=? AND (?=1 OR EXISTS(SELECT 1 FROM events WHERE subject=p.campaign AND action='publish'))",
+          image[1],
+          image[2],
+          admin ? 1 : 0,
+        );
+        check(row, 404, "Photo unavailable.");
+        return new NextResponse(
+          new Uint8Array(Buffer.from(row.image, "base64")),
+          {
+            headers: {
+              "Content-Type": "image/webp",
+              "Cache-Control": admin
+                ? "private, no-store"
+                : "public, max-age=86400, immutable",
+            },
+          },
+        );
+      });
+    await refresh();
     return await tx(async (q) => {
       if (/^proof\/[a-f0-9-]{36}$/.test(path))
         return send(await proof(q, path.slice(6)));
@@ -103,7 +126,17 @@ export async function GET(req: NextRequest) {
         (process.env.ADMIN_SETUP_KEY?.length ?? 0) >= 32 &&
         !draws.some((d) => d.mine) &&
         (await q("SELECT id FROM setup WHERE id='admin'")).length === 0;
+      const [profile] = user
+        ? await q<{ details: string }>(
+            "SELECT details FROM profiles WHERE member=?",
+            user.id,
+          )
+        : [];
+      const details = profile ? JSON.parse(profile.details) : {};
       return send({
+        profile: req.nextUrl.searchParams.has("profile")
+          ? details
+          : { language: details.language },
         draws,
         desk: await desk(q, user),
         setupAvailable,
@@ -138,7 +171,18 @@ async function raw(req: NextRequest, max = 8192) {
   return Buffer.concat(chunks);
 }
 async function read(req: NextRequest) {
-  const data = JSON.parse((await raw(req)).toString());
+  const data = JSON.parse(
+    (
+      await raw(
+        req,
+        req.nextUrl.pathname === "/api/create"
+          ? 2800000
+          : req.nextUrl.pathname === "/api/profile"
+            ? 135000
+            : 8192,
+      )
+    ).toString(),
+  );
   check(
     data && typeof data === "object" && !Array.isArray(data),
     400,

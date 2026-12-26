@@ -1,3 +1,4 @@
+import { useText } from "./Language";
 import { useState, useEffect, type CSSProperties } from "react";
 import Link from "next/link";
 import {
@@ -41,6 +42,8 @@ export function Reveal({
   position: number;
   sample?: boolean;
 }) {
+  const tr = useText();
+
   const [mode, setMode] = useState<Mode>("Ticket reel");
   const [phase, setPhase] = useState<"ready" | "running" | "done">("ready");
   const [run, setRun] = useState(0);
@@ -76,17 +79,19 @@ export function Reveal({
   return (
     <section
       className="reveal"
-      aria-label={sample ? "Sample draw" : "Result replay"}
+      aria-label={sample ? tr("Sample draw") : tr("Result replay")}
     >
       <div className="row wrap">
         <span className="eyebrow">
           <Ticket size={16} />
-          {sample ? "Sample tickets" : "Verified replay"}
+          {sample ? tr("Sample tickets") : tr("Verified replay")}
         </span>
-        <small>1 in {count} per receipt</small>
+        <small>
+          {tr("1 in")} {count} {tr("per receipt")}
+        </small>
       </div>
       {count > 1 && (
-        <div className="modes" aria-label="Reveal style" role="group">
+        <div className="modes" aria-label={tr("Reveal style")} role="group">
           {modes.map((m, i) => {
             const Icon = [GalleryVerticalEnd, CircleDot, Zap][i];
             return i === 1 && count > 12 ? null : (
@@ -103,7 +108,7 @@ export function Reveal({
                 }}
               >
                 <Icon size={15} />
-                {m}
+                {tr(m)}
               </button>
             );
           })}
@@ -156,7 +161,7 @@ export function Reveal({
           </div>
         ) : (
           <div className="paperSlip">
-            <span>HEYDRAW</span>
+            <span>{tr("HEYDRAW")}</span>
             <div className="viewport">
               {roll && running ? (
                 <div className="strip">
@@ -189,13 +194,15 @@ export function Reveal({
       </div>
       <div className="outcome" role="status">
         {done
-          ? (sample ? "Sample ticket " : "Roster position ") +
+          ? (sample ? tr("Sample ticket ") : tr("Roster position ")) +
             "#" +
             digits(position) +
-            " selected"
+            tr(" selected")
           : running
-            ? "Revealing the recorded result…"
-            : count + " " + (sample ? "sample tickets" : "verified receipts")}
+            ? tr("Revealing the recorded result…")
+            : count +
+              " " +
+              (sample ? tr("sample tickets") : tr("verified receipts"))}
       </div>
       <button
         className="lime"
@@ -204,23 +211,27 @@ export function Reveal({
       >
         {done ? <RotateCcw size={16} /> : <Play size={16} />}
         {running
-          ? "Skip animation"
+          ? tr("Skip animation")
           : done
-            ? "Replay result"
+            ? tr("Replay result")
             : sample
-              ? "Reveal sample"
-              : "Replay verified result"}
+              ? tr("Reveal sample")
+              : tr("Replay verified result")}
       </button>
       <small>
         {sample
-          ? "Try another style to see the same selection."
-          : "Numbers refer to the sorted list of receipts. Replay keeps the original result."}
+          ? tr("Try another style to see the same selection.")
+          : tr(
+              "Numbers refer to the sorted list of receipts. Replay keeps the original result.",
+            )}
       </small>
     </section>
   );
 }
 
 function Example({ index }: { index: number }) {
+  const tr = useText();
+
   const [title, count, reason] = examples[index];
   const [position, setPosition] = useState<number>();
   const [failed, setFailed] = useState(false);
@@ -263,8 +274,8 @@ function Example({ index }: { index: number }) {
         position === undefined ? (
           <p role="status">
             {failed
-              ? "Open Heydraw over HTTPS to try this example."
-              : "Preparing sample…"}
+              ? tr("Open Heydraw over HTTPS to try this example.")
+              : tr("Preparing sample…")}
           </p>
         ) : (
           <Reveal count={count} position={position} sample />
@@ -272,12 +283,14 @@ function Example({ index }: { index: number }) {
       ) : (
         <section className="reveal still">
           <Ticket size={65} />
-          <h2>{title}</h2>
-          <strong>{count} of 8 spots taken</strong>
+          <h2>{tr(title)}</h2>
+          <strong>
+            {count} {tr("of 8 spots taken")}
+          </strong>
           <p>
             {title === "Paused"
-              ? "Resume to accept new entries."
-              : "This draw has no result to replay."}
+              ? tr("Resume to accept new entries.")
+              : tr("This draw has no result to replay.")}
           </p>
         </section>
       )}
@@ -286,6 +299,8 @@ function Example({ index }: { index: number }) {
 }
 
 export default function DrawLab() {
+  const tr = useText();
+
   const [index, setIndex] = useState(0);
   const [, count, reason] = examples[index];
   return (
@@ -293,42 +308,45 @@ export default function DrawLab() {
       <div>
         <span className="eyebrow">
           <Ticket size={18} />
-          Interactive guide
+          {tr("Interactive guide")}
         </span>
-        <h1>Try a draw.</h1>
+        <h1>{tr("Try a draw.")}</h1>
         <p>
-          Explore six scenarios with sample tickets. No account or entry
-          required.
+          {tr(
+            "Explore six scenarios with sample tickets. No account or entry required.",
+          )}
         </p>
-        <div className="chips" role="group" aria-label="Draw scenario">
+        <div className="chips" role="group" aria-label={tr("Draw scenario")}>
           {examples.map(([s], i) => (
             <button
               key={s}
               aria-pressed={i === index}
               onClick={() => setIndex(i)}
             >
-              {s}
+              {tr(s)}
             </button>
           ))}
         </div>
         <div className="lesson">
           <div className="row">
-            <strong>{count} of 8 spots taken</strong>
-            <small>Practice only</small>
+            <strong>
+              {count} {tr("of 8 spots taken")}
+            </strong>
+            <small>{tr("Practice only")}</small>
           </div>
-          <progress value={count} max={8} aria-label="Sample entries" />
-          <p>{reason}</p>
+          <progress value={count} max={8} aria-label={tr("Sample entries")} />
+          <p>{tr(reason)}</p>
         </div>
       </div>
       <div className="learnMore">
         <p className="fine">
-          Each accepted ticket has the same chance. The selection is fixed
-          before the animation starts. On a closed draw, verify the proof to
-          unlock a replay.
+          {tr(
+            "Each accepted ticket has the same chance. The selection is fixed before the animation starts. On a closed draw, verify the proof to unlock a replay.",
+          )}
         </p>
-        <Link href="/fairness">How verification works</Link> ·{" "}
+        <Link href="/fairness">{tr("How verification works")}</Link> ·{" "}
         <Link href="/">
-          Explore draws <ArrowRight size={14} />
+          {tr("Explore draws")} <ArrowRight size={14} />
         </Link>
       </div>
       <div className="stage">
