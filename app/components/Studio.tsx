@@ -41,8 +41,13 @@ const menu = [
   ["results", "Results", Trophy],
 ] as const;
 function nextPage() {
-  if (new URLSearchParams(location.search).get("next") === "claims")
-    return "/claims";
+  const next = new URLSearchParams(location.search).get("next");
+  if (next === "contact") return "/contact";
+  if (next === "claims")
+    return (
+      "/claims" +
+      (/^#case-[0-9a-f-]{36}$/.test(location.hash) ? location.hash : "")
+    );
   const id = new URLSearchParams(location.search).get("draw");
   return id && /^[0-9a-f-]{36}$/.test(id) ? "/draw/" + id : "/profile";
 }

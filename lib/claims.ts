@@ -4,7 +4,7 @@ import { type Query, now, lock } from "./db";
 import { awardOf, phases, type Claim, type Phase, type Award } from "./awards";
 import { rules, type Member } from "./model";
 import { webhookReady } from "./delivery";
-import { mailReady, notify, decisionCode } from "./mail";
+import { mailSetup, mailReady, notify, decisionCode } from "./mail";
 
 const field = z.string().trim().min(3).max(160);
 const config = z.object({ operator: field, market: field, version: field });
@@ -40,6 +40,9 @@ function enabled() {
   return Object.values(requirements()).every(Boolean);
 }
 export async function operations(q: Query) {
+  const [mailTest] = await q(
+    "SELECT t.attempted,CASE WHEN t.provider IS NULL THEN 'failed' ELSE COALESCE(d.status,'accepted') END AS status FROM mail_check t LEFT JOIN mail_delivery d ON d.provider=t.provider WHERE t.id=1",
+  );
   const [preview] = await q<{ checked: number }>(
     "SELECT checked FROM scheduler WHERE id=2",
   );
@@ -60,6 +63,11 @@ export async function operations(q: Query) {
   };
   return {
     checks,
+    mailTest: mailTest ?? null,
+    mailSetup: {
+      ...mailSetup(),
+      "Delivery signing key": webhookReady(),
+    },
     lastRun: pulse?.checked ?? null,
     previewRun: preview?.checked ?? null,
     previewEnabled:
@@ -119,7 +127,7 @@ export async function campaignRules(q: Query, b: Record<string, unknown>) {
         value: z
           .string()
           .trim()
-          .regex(/^[A-Z]{3} [1-9]\d{0,8}(\.\d{2})?$/),
+          .regex(/^(INR|USD|GBP|EUR) [1-9]\d{0,8}(\.\d{2})?$/),
         eligibility: field,
         delivery: field,
         url: z.url({ protocol: /^https$/ }).max(400),
@@ -159,12 +167,24 @@ async function record(
     : "";
   const text =
     (real ? "Prize claim" : "Rehearsal") + " · " + phases[c.phase] + "." + due;
-  await notify(q, c.member, c.campaign, text, real);
-  const admins = await q<{ id: string }>(
-    "SELECT id FROM members WHERE role='admin'",
+  // Preserve the inbox timeline, but don't send old invitations after a claim has moved on.
+  await q(
+    "UPDATE notices SET mail='none' WHERE campaign=? AND mail IN ('queued','failed') AND (message LIKE 'Prize claim%' OR message LIKE 'Rehearsal%')",
+    c.campaign,
   );
-  for (const admin of admins)
-    if (actor !== admin.id) await notify(q, admin.id, c.campaign, text);
+  await notify(q, c.member, c.campaign, text, real);
+  const admins = await q<{ id: string; original: number }>(
+    "SELECT m.id,CASE WHEN EXISTS(SELECT 1 FROM events e WHERE e.actor=m.id AND e.subject=m.id AND e.action='Administrator activated') THEN 1 ELSE 0 END AS original FROM members m WHERE role='admin'",
+  );
+  for (const admin of admins) {
+    // One copy to the configured operator inbox, regardless of the number of delegates.
+    const review =
+      real &&
+      admin.original === 1 &&
+      ["submitted", "disputed"].includes(c.phase);
+    if (actor !== admin.id)
+      await notify(q, admin.id, c.campaign, text, review ? "operator" : false);
+  }
 }
 export async function openClaim(
   q: Query,
@@ -198,7 +218,7 @@ export async function openClaim(
 export async function maintain(q: Query) {
   const time = now();
   await q(
-    "DELETE FROM mail_delivery WHERE notice IS NULL AND updated<?",
+    "DELETE FROM mail_delivery WHERE notice IS NULL AND NOT EXISTS (SELECT 1 FROM mail_check t WHERE t.provider=mail_delivery.provider) AND updated<?",
     time - 86400,
   );
   await q("DELETE FROM decision_codes WHERE expires<=?", time);
@@ -372,7 +392,8 @@ export async function desk(q: Query, m: Member | null) {
     ...args,
   );
   const notices = await q(
-    "SELECT id,campaign,message,at_time,seen FROM notices WHERE member=? ORDER BY seen,at_time DESC,id LIMIT 50",
+    "SELECT id,campaign,message,at_time,seen,CASE WHEN EXISTS(SELECT 1 FROM claims c WHERE c.campaign=notices.campaign AND (c.member=notices.member OR ?=1)) THEN 1 ELSE 0 END AS has_case FROM notices WHERE member=? ORDER BY seen,at_time DESC,id LIMIT 50",
+    admin ? 1 : 0,
     m.id,
   );
   const [contact] = await q(

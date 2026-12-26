@@ -1,6 +1,6 @@
 import { useText } from "./Language";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Bell, PackageCheck, ShieldCheck } from "lucide-react";
 import {
   phases,
@@ -43,15 +43,26 @@ export function AwardDetails({ a }: { a: Award }) {
     </section>
   );
 }
-export function CampaignFields({ enabled }: { enabled: boolean }) {
+export function CampaignFields({
+  enabled,
+  mode,
+  onModeChange,
+}: {
+  enabled: boolean;
+  mode: string;
+  onModeChange: (mode: string) => void;
+}) {
   const tr = useText();
 
-  const [mode, set] = useState("practice");
   return (
     <>
       <label>
         {tr("Draw type")}
-        <select name="mode" value={mode} onChange={(e) => set(e.target.value)}>
+        <select
+          name="mode"
+          value={mode}
+          onChange={(e) => onModeChange(e.target.value)}
+        >
           <option value="practice">{tr("Practice · result only")}</option>
           <option value="rehearsal">
             {tr("Rehearsal · test fulfillment")}
@@ -86,13 +97,13 @@ export function CampaignFields({ enabled }: { enabled: boolean }) {
         <>
           <p>
             {tr(
-              "Free entry for one sponsor-fulfilled item. Check the operator, market and rules version on the draft before publishing.",
+              "Choose the currency and enter the official retail value below. Add a product photo before publication. Confirm the operator, market and rules version on the draft.",
             )}
           </p>
           {Object.entries({
             sponsor: "Sponsor name",
             prize: "Prize and quantity",
-            value: "Retail value, e.g. USD 150",
+
             eligibility: "Age, location and eligibility limits",
             delivery: "Sponsor delivery process and timeframe",
             url: "Approved rules URL (HTTPS)",
@@ -120,11 +131,17 @@ export function CampaignFields({ enabled }: { enabled: boolean }) {
   );
 }
 type Props = { state: State; act: Act };
-function Contact({ state: { desk }, act }: Props) {
+function Contact({ state: { desk, draws }, act }: Props) {
+  const back = draws.find(
+    (d) =>
+      d.id === new URLSearchParams(window.location.search).get("draw") &&
+      d.state === "open" &&
+      awardOf(d.rules)?.mode === "prize",
+  );
   const tr = useText();
 
   return (
-    <section className="box">
+    <section id="email" className="box">
       <span className="eyebrow">
         <ShieldCheck size={16} />
         {tr("Email notifications")}
@@ -134,6 +151,11 @@ function Contact({ state: { desk }, act }: Props) {
           <p>
             {tr("Verified ·")} {desk.email}
           </p>
+          {back && (
+            <Link className="btn" href={"/draw/" + back.id + "#response"}>
+              {tr("Return to draw")} · {back.title}
+            </Link>
+          )}
           <p className="fine">
             {tr(
               "Choose whether to receive rehearsal updates and support reply alerts. Real prize entries require separate transactional messages.",
@@ -492,6 +514,10 @@ export default function Claims({ state, act }: Props) {
   const { desk, user } = state;
   const admin = user?.role === "admin";
   const [filter, set] = useState("All");
+  useEffect(() => {
+    if (user?.id && location.hash)
+      document.getElementById(location.hash.slice(1))?.scrollIntoView();
+  }, [user?.id]);
   const claims = desk.claims.filter(
     (c) =>
       filter === "All" ||
@@ -532,7 +558,13 @@ export default function Claims({ state, act }: Props) {
               "For real prizes, follow the published sponsor instructions. Confirm receipt or report an issue here. Never pay a fee or send passwords, personal documents or card details to support.",
             )}
           </p>
-          <Link href="/login?next=claims" className="btn">
+          <Link
+            href={
+              "/login?next=claims" +
+              (/^#case-[0-9a-f-]{36}$/.test(location.hash) ? location.hash : "")
+            }
+            className="btn"
+          >
             {tr("Sign in to view claims")}
           </Link>
         </section>
@@ -644,7 +676,12 @@ export default function Claims({ state, act }: Props) {
                     {when(n.at_time)}
                   </small>
                   <p>{tr(n.message)}</p>
-                  {n.campaign ? (
+                  {n.campaign && !n.has_case ? (
+                    <Link href={"/draw/" + n.campaign}>
+                      {state.draws.find((d) => d.id === n.campaign)?.title ||
+                        tr("View draw")}
+                    </Link>
+                  ) : n.campaign ? (
                     <a href={"#case-" + n.campaign} onClick={() => set("All")}>
                       {state.draws.find((d) => d.id === n.campaign)?.title}
                     </a>

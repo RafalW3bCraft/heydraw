@@ -58,6 +58,7 @@ export type Desk = {
     id: string;
     campaign: string | null;
     message: string;
+    has_case: number;
     seen: number;
     at_time: number;
   }[];

@@ -6,7 +6,7 @@ import { lookupMember, audit, check, Problem, who } from "./auth";
 import { commit, pick, type Terms, type Campaign } from "./proof";
 import { awardOf } from "./awards";
 import { available, campaignRules, maintain, openClaim } from "./claims";
-import { notify, mailReady } from "./mail";
+import { notify, mailReady, entryMessage } from "./mail";
 import { rules, themes, type Member } from "./model";
 
 type Row = Terms & {
@@ -375,6 +375,8 @@ export async function change(
         now(),
         d.rules,
       );
+      if (award?.mode === "prize")
+        await notify(q, m.id, id, entryMessage, true);
       if (Number(n) + 1 === d.capacity) await finish(q, d, "Capacity reached");
       return { receipt };
     }
@@ -411,6 +413,13 @@ export async function change(
           "Review the latest photos before publishing.",
         );
         await available(q, award);
+        if (award?.mode === "prize" && d.state === "draft")
+          check(
+            (await q("SELECT digest FROM photos WHERE campaign=? LIMIT 1", id))
+              .length,
+            409,
+            "Add a product photo before publishing a real prize.",
+          );
         if (award?.mode === "prize")
           check(
             b.confirmed === true,

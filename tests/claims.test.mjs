@@ -10,6 +10,7 @@ import { once } from "node:events";
 import { setTimeout as delay } from "node:timers/promises";
 import { chromium } from "playwright";
 import pg from "pg";
+import sharp from "sharp";
 import { DatabaseSync } from "node:sqlite";
 const testKeys = await generateKeyPair("RS256");
 const jwk = await exportJWK(testKeys.publicKey);
@@ -163,6 +164,12 @@ const real = {
   delivery: "Within 14 days",
   url: "https://example.invalid/rules",
   approved: true,
+  images: [
+    "data:image/jpeg;base64," +
+      (
+        await sharp("public/catalog/camera.webp").resize(128).jpeg().toBuffer()
+      ).toString("base64"),
+  ],
 };
 const state = async (who) => (await api("state", who)).desk;
 async function create(fields = draft) {
@@ -235,6 +242,21 @@ test("browser rehearsal from draft through correction, approval, dispatch, dispu
   await op.getByText("Delivery signing key").waitFor();
   await op.getByText("Prize email outcomes").click();
   await op.getByText("No tracked claim emails yet.").waitFor();
+  await op.getByText("Resend delivery check", { exact: true }).click();
+  await api("test-mail", member, {}, 403);
+  await op.getByRole("button", { name: "Test Resend delivery" }).click();
+  await op.getByText("Waiting for webhook", { exact: true }).waitFor();
+  const testMessage = (await messages()).at(-1);
+  assert.deepEqual(testMessage.to, ["delivered@resend.dev"]);
+  assert.equal(await webhook(testMessage.id, "delivered", false), 401);
+  assert.equal(
+    (await api("admin", operator)).operations.mailTest.status,
+    "accepted",
+  );
+  assert.equal(await webhook(testMessage.id, "delivered"), 200);
+  const testReport = (await api("admin", operator)).operations;
+  assert.equal(testReport.mailTest.status, "delivered");
+  assert.equal(testReport.delivery.delivered, undefined);
   await op.getByLabel("Draw type").selectOption("rehearsal");
   for (const name of ["title", "description", "capacity"])
     await op.locator("form [name=" + name + "]").fill(String(draft[name]));
@@ -500,6 +522,9 @@ test(
     await maintain();
     assert.ok((await state()).enabled);
     await api("create", operator, { ...real, approved: false }, 400);
+    const empty = await api("create", operator, { ...real, images: [] });
+    await api("publish", operator, { id: empty.id, confirmed: true }, 409);
+    await api("cancel", operator, { id: empty.id, reason: "No image" });
     const d = await create(real);
     await api("enter", other, d, 409);
     await verify(other, "two@example.invalid");
@@ -509,11 +534,33 @@ test(
     await maintain();
     await delay(300);
     assert.ok((await state(operator)).queued > 0);
-    const key = (await messages()).at(-1).key;
+    const failed = (await messages()).filter((m) => m.text.includes(d.id));
+    assert.equal(new Set(failed.map((m) => m.key)).size, 3);
     await rm(inbox + ".offline");
     await sql("UPDATE notices SET retry_at=0 WHERE mail='queued'");
     await maintain();
-    assert.equal((await messages()).at(-1).key, key);
+    const retried = (await messages())
+      .filter((m) => m.text.includes(d.id))
+      .slice(failed.length);
+    assert.deepEqual(
+      new Set(retried.map((m) => m.key)),
+      new Set(failed.map((m) => m.key)),
+    );
+    assert.equal(
+      retried.filter((m) => m.text.includes("/draw/" + d.id)).length,
+      2,
+    );
+    assert.equal(
+      retried.filter((m) => m.text.includes("/claims#case-" + d.id)).length,
+      1,
+    );
+    const beforeCount = (await messages()).length;
+    await api("enter", l, d);
+    await maintain();
+    assert.equal((await messages()).length, beforeCount);
+    assert.ok(
+      (await state(l)).notices.some((n) => n.campaign === d.id && !n.has_case),
+    );
     assert.equal((await state(operator)).queued, 0);
     const accepted = (await messages()).at(-1);
     assert.equal(await webhook(accepted.id, "delivered"), 200);
@@ -535,7 +582,16 @@ test(
       claim(w, id, "submit", 1, 0, { code }),
     ]);
     assert.deepEqual(outcomes.map((x) => x.status).sort(), [200, 409]);
+    await maintain();
+    const reviewAlerts = (await messages()).filter(
+      (m) =>
+        m.to[0] === "operator@example.invalid" &&
+        m.text.includes("Under review") &&
+        m.text.includes(id),
+    );
+    assert.equal(reviewAlerts.length, 1);
     const address = (await state(w)).email;
+    assert.ok(!reviewAlerts[0].text.includes(address));
     assert.equal(
       (await state(operator)).claims.find((x) => x.campaign === id).contact,
       address,
@@ -661,3 +717,141 @@ test("delivery events are authenticated, ordered and private", async () => {
     ),
   );
 });
+
+test(
+  "browser prize listing, email verification, entry, review, shipment and receipt",
+  { skip: !db },
+  async (t) => {
+    await maintain();
+    const u = await register("pilot_recipient");
+    async function login(account, width) {
+      const p = await browser.newPage({ viewport: { width, height: 850 } });
+      t.after(() => p.close());
+      p.setDefaultTimeout(12500);
+      await p.goto(base + "/login");
+      await p.locator("[name=handle]").fill(account.handle);
+      await p.locator("[name=password]").fill(password);
+      await p.getByRole("button", { name: "Sign in", exact: true }).click();
+      await p.getByText("@" + account.handle, { exact: true }).waitFor();
+      return p;
+    }
+    const admin = await login(operator, 1280);
+    await admin.goto(base + "/admin");
+    await admin.getByLabel("Draw type").selectOption("prize");
+    const title = "Camera shipment pilot";
+    const fields = {
+      ...real,
+      title,
+      retail: "150",
+      ends: new Date(Date.now() + 86400000).toISOString().slice(0, 16),
+    };
+    for (const key of [
+      "title",
+      "sponsor",
+      "prize",
+      "eligibility",
+      "delivery",
+      "url",
+      "description",
+      "capacity",
+      "retail",
+      "ends",
+    ])
+      await admin
+        .locator('form [name="' + key + '"]')
+        .fill(String(fields[key]));
+    await admin.getByLabel("Currency").selectOption("USD");
+    await admin.locator("[name=approved]").check();
+    await admin
+      .getByLabel("Product photos")
+      .setInputFiles([
+        "public/catalog/camera.webp",
+        "public/catalog/camera-detail.webp",
+      ]);
+    await admin.getByLabel("Remove photo 2").waitFor();
+    await admin.getByRole("button", { name: "Create draft" }).click();
+    const item = admin.locator("article").filter({ hasText: title });
+    await item.getByText("draft", { exact: true }).waitFor();
+    assert.equal(await admin.getByLabel("Draw type").inputValue(), "practice");
+    admin.once("dialog", (dialog) => dialog.accept());
+    await item.getByRole("button", { name: "Publish", exact: true }).click();
+    await item.getByRole("button", { name: "Pause", exact: true }).waitFor();
+    const draw = (await api("state")).draws.find((d) => d.title === title);
+    assert.equal(JSON.parse(draw.product).images.length, 2);
+    assert.equal(JSON.parse(draw.product).retail, "150.00");
+    let p = await login(u, 375);
+    await p.goto(base + "/draw/" + draw.id);
+    await p.getByRole("link", { name: "Verify email to enter" }).click();
+    await p.getByLabel("Email address").fill("pilot@example.invalid");
+    await p.getByRole("button", { name: "Send code", exact: true }).click();
+    await p.getByLabel("Confirmation code").waitFor();
+    const code = (await messages())
+      .find((m) => m.to[0] === "pilot@example.invalid")
+      .text.match(/\b\d{6}\b/)[0];
+    await p.getByLabel("Confirmation code").fill(code);
+    await p.getByRole("button", { name: "Verify email", exact: true }).click();
+    await p.getByRole("link", { name: /Return to draw/ }).click();
+    await p.getByRole("checkbox").first().check();
+    await p.getByRole("checkbox").last().check();
+    await p.getByRole("button", { name: "Enter free draw" }).click();
+    await p.getByText("Download receipt").waitFor();
+    await api("enter", other, {
+      id: draw.id,
+      commitment: draw.commitment,
+      eligible: true,
+      accepted: true,
+    });
+    if (!(await state(u)).claims.some((c) => c.campaign === draw.id))
+      p = await login(other, 375);
+    await p.goto(base + "/draw/" + draw.id);
+    await p.getByRole("button", { name: "Verify result" }).click();
+    await p.locator(".reveal").waitFor();
+    await p.getByRole("link", { name: "View claim" }).click();
+    async function act(page, step, label, next, note, tracking) {
+      const active = page.locator("#case-" + draw.id);
+      await active.locator("summary").filter({ hasText: label }).click();
+      const form = active.locator("details[open] form");
+      if (step !== "receive") {
+        await form.getByRole("button", { name: "Send decision code" }).click();
+        await page.getByText(/Check your email. This code/).waitFor();
+        const msg = (await messages()).find((m) =>
+          m.text.includes("Confirm " + step + " for draw " + draw.id),
+        );
+        await form
+          .locator("[name=code]")
+          .fill(msg.text.match(/code (\d{6})/)[1]);
+      }
+      if (note) await form.locator("[name=note]").fill(note);
+      if (tracking) await form.locator("[name=tracking]").fill(tracking);
+      await form.getByRole("checkbox").check();
+      await form.locator("[name=current]").fill(password);
+      await form.getByRole("button", { name: label, exact: true }).click();
+      await active.locator(".tag").filter({ hasText: next }).waitFor();
+    }
+    await act(p, "submit", "Submit claim", "Under review");
+    await admin.goto(base + "/claims");
+    await act(
+      admin,
+      "approve",
+      "Approve claim",
+      "Ready for dispatch",
+      "Review REF987",
+    );
+    await act(
+      admin,
+      "ship",
+      "Record dispatch",
+      "Dispatched",
+      null,
+      "Carrier QA7789",
+    );
+    await p.reload();
+    await act(p, "receive", "Confirm receipt", "Received");
+    await maintain();
+    assert.ok(
+      !(await messages()).some((m) =>
+        /Carrier QA7789|Review REF987/.test(m.text),
+      ),
+    );
+  },
+);

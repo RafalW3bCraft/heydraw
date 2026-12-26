@@ -99,7 +99,15 @@ function CampaignPhotos({
   );
 }
 
-function Readiness({ data }: { data: AdminData["operations"] }) {
+function Readiness({
+  data,
+  act,
+  owner,
+}: {
+  data: AdminData["operations"];
+  act: Act;
+  owner: boolean;
+}) {
   const tr = useText();
 
   const checks = Object.entries(data.checks);
@@ -158,6 +166,61 @@ function Readiness({ data }: { data: AdminData["operations"] }) {
             : tr("No commercial maintenance run recorded.")}
         </small>
       </details>
+      <details>
+        <summary>{tr("Resend delivery check")}</summary>
+        <ul>
+          {Object.entries(data.mailSetup).map(([name, ok]) => (
+            <li key={name}>
+              <span>
+                {tr(
+                  name === "Delivery signing key" ? "Webhook signature" : name,
+                )}
+              </span>
+              <strong className={ok ? "" : "waiting"}>
+                {tr(ok ? "Ready" : "Pending")}
+              </strong>
+            </li>
+          ))}
+        </ul>
+        <p>
+          {tr(
+            "Verify your sender domain in Resend and connect the signed webhook to this URL.",
+          )}
+        </p>
+        <code>{window.location.origin}/api/mail-events</code>
+        <p className="fine">
+          {tr(
+            "The test sends one message to Resend’s delivery simulator. It uses one email from your quota. A delivered event confirms the webhook works.",
+          )}
+        </p>
+        {data.mailTest && (
+          <p role="status">
+            {tr("Last test")} · {when(data.mailTest.attempted)} ·{" "}
+            <strong>
+              {tr(
+                data.mailTest.status === "accepted"
+                  ? "Waiting for webhook"
+                  : data.mailTest.status,
+              )}
+            </strong>
+          </p>
+        )}
+        {owner && (
+          <button
+            className="outline"
+            disabled={!Object.values(data.mailSetup).every(Boolean)}
+            onClick={() =>
+              act(
+                "test-mail",
+                {},
+                "Test accepted. Waiting for a signed delivery event.",
+              )
+            }
+          >
+            {tr("Test Resend delivery")}
+          </button>
+        )}
+      </details>
       <details open={data.issues.length > 0 || undefined}>
         <summary>{tr("Prize email outcomes")}</summary>
         {Object.keys(data.delivery).length ? (
@@ -215,6 +278,8 @@ export default function Admin({
   const tr = useText();
 
   const [editing, setEditing] = useState<Record<string, boolean>>({});
+  const [mode, setMode] = useState("practice");
+
   const [uploading, setUploading] = useState(false);
   const [images, setImages] = useState<string[]>([]);
   return (
@@ -241,7 +306,7 @@ export default function Admin({
         ))}
       </div>
       <Team team={admin.team} act={act} />
-      <Readiness data={admin.operations} />
+      <Readiness data={admin.operations} act={act} owner={!!admin.team} />
       <div className="split">
         <div>
           <section className="box">
@@ -261,6 +326,10 @@ export default function Admin({
                     {
                       ...b,
                       images,
+                      value:
+                        b.mode === "prize" && b.retail
+                          ? b.currency + " " + Number(b.retail).toFixed(2)
+                          : undefined,
                       approved: b.approved === "on",
                       capacity: Number(b.capacity),
                       ends: Math.floor(
@@ -271,11 +340,16 @@ export default function Admin({
                   )
                 ) {
                   f.reset();
+                  setMode("practice");
                   setImages([]);
                 }
               }}
             >
-              <CampaignFields enabled={state.desk.enabled} />
+              <CampaignFields
+                mode={mode}
+                onModeChange={setMode}
+                enabled={state.desk.enabled}
+              />
               <label>
                 {tr("Draw title")}
                 <input name="title" required minLength={3} maxLength={64} />
@@ -290,6 +364,7 @@ export default function Admin({
                 />
               </label>
               <ProductFields
+                prize={mode === "prize"}
                 preparing={setUploading}
                 values={images}
                 update={setImages}

@@ -39,12 +39,14 @@ GET state also returns a desk with status flags, the signed-in user's claim time
 | Route under /api | Contract |
 | --- | --- |
 | POST create | Optional mode practice, rehearsal or prize. Award campaigns take hours. Prize drafts require sponsor, prize, value, eligibility, delivery, url and approved. The server snapshots operator, market and rules version in the committed rules string. |
-| POST publish, enter | Prize publication requires confirmed. Entering requires a verified email and eligible in addition to the original receipt contract. |
+| POST publish, enter | New prize publication requires confirmed and at least one photo. Set the official value as INR, USD, EUR or GBP followed by a space and a positive amount with zero or two fractional digits. Entering requires a verified email and eligible in addition to the original receipt contract. |
 | POST send-code, verify-code | Request confirmation for an email and verify a six-digit code. A confirmed address cannot be reused on another account. |
 | POST decision-code | Send an action-specific code using id, step and version for an eligible party in a real claim. |
 | POST claim | Send id, step, current password, version and confirmed. Include code for real submissions, declines and operator decisions. Member steps are submit, decline, receive and dispute. Operators use approve, correct, reject, ship, replace and resolve. Provide note for review, correction response and dispute decisions. Provide tracking for dispatch or replacement. Successful writes invalidate stale versions. |
 | POST seen, retry-mail | Mark own inbox read or requeue failed alerts as an administrator. |
 | POST maintenance | Scheduler-only bearer authentication, separate from browser requests. See the [operations guide](FULFILLMENT.md). |
+
+POST test-mail is limited to the owner and sends to the fixed Resend simulator. GET admin includes operations.mailSetup with configuration flags and operations.mailTest with the latest attempt time and delivery status. Neither field includes a secret or provider ID.
 
 GET admin includes operations with configuration checks, last maintenance time, counts by mail outcome and up to ten recent delivery issues. Only signed-in operators receive these fields. No sender credentials or signing keys are returned.
 

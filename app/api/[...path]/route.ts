@@ -2,7 +2,7 @@ import { previewMaintenance } from "@/lib/scheduler";
 import { timingSafeEqual } from "node:crypto";
 import { receiveDelivery } from "@/lib/delivery";
 import { desk, operations } from "@/lib/claims";
-import { contact, flush, mailReady, sendDecision } from "@/lib/mail";
+import { checkMail, contact, flush, mailReady, sendDecision } from "@/lib/mail";
 import { NextRequest, NextResponse, after } from "next/server";
 import { ZodError } from "zod";
 import {
@@ -256,6 +256,7 @@ export async function POST(req: NextRequest) {
     const ip =
       req.headers.get("x-forwarded-for")?.split(",").at(-1)?.trim() || "local";
     await limit("all/" + ip, 180, 60);
+    if (action === "test-mail") return send(await checkMail(session));
     if (action === "decision-code")
       return send(await sendDecision(session, body));
     if (["send-code", "verify-code"].includes(action)) {

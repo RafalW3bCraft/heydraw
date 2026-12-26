@@ -301,10 +301,12 @@ export function Upload({
   );
 }
 export function ProductFields({
+  prize,
   values,
   update,
   preparing,
 }: {
+  prize: boolean;
   values: string[];
   update: (items: string[]) => void;
   preparing: (busy: boolean) => void;
@@ -345,8 +347,15 @@ export function ProductFields({
         />
       </label>
       <label>
-        {tr("Estimated retail value")}
-        <input name="retail" type="number" min="1" max="999999999" step=".01" />
+        {tr(prize ? "Official retail value" : "Estimated retail value")}
+        <input
+          required={prize}
+          name="retail"
+          type="number"
+          min="1"
+          max="999999999"
+          step=".01"
+        />
       </label>
       <small>
         {tr("Use verified prices for real items. Entry is always free.")}

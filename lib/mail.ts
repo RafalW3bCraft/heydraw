@@ -5,16 +5,21 @@ import {
   createHmac,
   timingSafeEqual,
 } from "node:crypto";
-import { linkDelivery } from "./delivery";
+import { linkDelivery, webhookReady } from "./delivery";
 import { z } from "zod";
-import { check, who, limit } from "./auth";
+import { check, who, limit, owner, audit } from "./auth";
 import { tx, now, lock, type Query } from "./db";
+export function mailSetup() {
+  return {
+    "Sending key": !!process.env.RESEND_API_KEY?.trim(),
+    "Sender address": z.email().safeParse(process.env.MAIL_FROM).success,
+    "HTTPS website": /^https:\/\/[a-z0-9.-]+$/i.test(
+      process.env.APP_ORIGIN || "",
+    ),
+  };
+}
 export function mailReady() {
-  return (
-    !!process.env.RESEND_API_KEY &&
-    z.email().safeParse(process.env.MAIL_FROM).success &&
-    /^https:\/\/[a-z0-9.-]+$/i.test(process.env.APP_ORIGIN || "")
-  );
+  return Object.values(mailSetup()).every(Boolean);
 }
 async function deliver(
   email: string,
@@ -22,6 +27,9 @@ async function deliver(
   id: string,
   member: string,
   hindiMessage?: string,
+  path = "/claims",
+  subject = "Heydraw account update",
+  subjectHi = "Heydraw खाते की सूचना",
 ) {
   const [profile] = await tx((q) =>
     q<{ details: string }>(
@@ -40,16 +48,18 @@ async function deliver(
     body: JSON.stringify({
       from: process.env.MAIL_FROM,
       to: [email],
-      subject: hi ? "Heydraw खाते की सूचना" : "Heydraw account update",
+      subject: hi ? subjectHi : subject,
       text: hi
         ? (hindiMessage || hindi(message)) +
           "\n\nसीधे Heydraw खोलें " +
           process.env.APP_ORIGIN +
-          "/claims । दावा शुल्क कभी न दें और कोड किसी को न बताएँ।"
+          path +
+          " । दावा शुल्क कभी न दें और कोड किसी को न बताएँ।"
         : message +
           "\n\nOpen Heydraw directly at " +
           process.env.APP_ORIGIN +
-          "/claims. Never pay a claim fee or share a code.",
+          path +
+          ". Never pay a claim fee or share a code.",
     }),
     signal: AbortSignal.timeout(5000),
     redirect: "error",
@@ -59,6 +69,50 @@ async function deliver(
   const idResult = z.uuid().safeParse((await response.json()).id);
   return idResult.success ? idResult.data : null;
 }
+// A fixed Resend simulator address tests the send and webhook paths without contacting a person.
+export async function checkMail(session: string) {
+  const actor = await tx(async (q) => {
+    const m = await who(q, session, true);
+    check(
+      m && (await owner(q, m)),
+      403,
+      "Only the site owner can run this test.",
+    );
+    check(
+      mailReady() && webhookReady(),
+      409,
+      "Configure the sender and delivery webhook first.",
+    );
+    return m.id;
+  });
+  await limit("test-mail/" + actor, 3, 3600);
+  const provider = await deliver(
+    "delivered@resend.dev",
+    "Heydraw delivery check. No action required.",
+    randomUUID(),
+    actor,
+    "Heydraw ईमेल डिलीवरी की जाँच। किसी कार्रवाई की ज़रूरत नहीं है।",
+    "/admin",
+    "Heydraw delivery check",
+    "Heydraw ईमेल जाँच",
+  ).catch(() => null);
+  await tx(async (q) => {
+    await q(
+      "INSERT INTO mail_check(id,provider,attempted) VALUES(1,?,?) ON CONFLICT(id) DO UPDATE SET provider=excluded.provider,attempted=excluded.attempted",
+      provider,
+      now(),
+    );
+    await audit(q, actor, "Resend delivery test", "notifications");
+  });
+  check(
+    provider,
+    503,
+    "Resend did not confirm the test. Check the sending key and verified domain.",
+  );
+  return { ok: true };
+}
+export const entryMessage =
+  "Entry confirmed. Open the draw to save your receipt and check your result.";
 const signature = (id: string, email: string, code: string) =>
   createHmac("sha256", process.env.RESEND_API_KEY!)
     .update(JSON.stringify([id, email, code]))
@@ -99,6 +153,9 @@ export async function contact(
       "आपका Heydraw पुष्टि कोड " +
         code +
         " है। दस मिनट के भीतर उसी ब्राउज़र में दर्ज करें। अगर कोड नहीं माँगा था तो इस संदेश को अनदेखा करें।",
+      "/claims",
+      "Your Heydraw verification code",
+      "आपका Heydraw पुष्टि कोड",
     ).catch(() => false);
     check(ok, 503, "Could not send a code. Please try later.");
   } else {
@@ -146,7 +203,7 @@ export async function notify(
   member: string,
   campaign: string | null,
   message: string,
-  email = false,
+  email: boolean | "operator" = false,
 ) {
   const id = randomUUID();
   const optional =
@@ -163,6 +220,8 @@ export async function notify(
     email || optional ? "queued" : "none",
     member,
   );
+  if (email === "operator" && added.length)
+    await q("INSERT INTO operator_mail(notice) VALUES(?)", id);
   if (optional && added.length)
     await q("INSERT INTO optional_mail(notice) VALUES(?)", id);
 }
@@ -176,9 +235,10 @@ export async function flush() {
         id: string;
         member: string;
         message: string;
+        campaign: string | null;
         attempts: number;
       }>(
-        "SELECT id,member,message,attempts FROM notices WHERE mail='queued' AND retry_at<=? ORDER BY at_time,id LIMIT 1" +
+        "SELECT id,member,message,attempts,campaign FROM notices WHERE mail='queued' AND retry_at<=? ORDER BY at_time,id LIMIT 1" +
           lock,
         now(),
       );
@@ -201,6 +261,10 @@ export async function flush() {
         await q("UPDATE notices SET mail='held' WHERE id=?", n.id);
         return null;
       }
+      const [operator] = await q(
+        "SELECT notice FROM operator_mail WHERE notice=?",
+        n.id,
+      );
       const [c] = await q<{ email: string }>(
         "SELECT email FROM contacts WHERE member=? AND confirmed=1",
         n.member,
@@ -210,15 +274,41 @@ export async function flush() {
         now() + 90,
         n.id,
       );
-      return { ...n, email: c?.email };
+      return {
+        ...n,
+        email: operator
+          ? z.email().safeParse(process.env.OPERATOR_EMAIL).data
+          : c?.email,
+      };
     });
     if (row === null) continue;
     if (!row) break;
+    const entry = row.message === entryMessage;
+    const path = !row.campaign
+      ? "/contact"
+      : entry
+        ? "/draw/" + row.campaign
+        : "/claims#case-" + row.campaign;
     const ok =
       row.email &&
-      (await deliver(row.email, row.message, row.id, row.member).catch(
-        () => null,
-      ));
+      (await deliver(
+        row.email,
+        row.message,
+        row.id,
+        row.member,
+        undefined,
+        path,
+        !row.campaign
+          ? "Heydraw support reply"
+          : entry
+            ? "Heydraw entry confirmed"
+            : "Heydraw claim update",
+        !row.campaign
+          ? "Heydraw सहायता का जवाब"
+          : entry
+            ? "Heydraw प्रविष्टि की पुष्टि"
+            : "Heydraw दावे की जानकारी",
+      ).catch(() => null));
     if (ok) sent++;
     await tx(async (q) => {
       const updated = await q(
@@ -360,6 +450,9 @@ export async function sendDecision(
       "। कोड " +
       code +
       " दस मिनट तक मान्य है। अगर आपने कोड नहीं माँगा था तो सहायता लें।",
+    "/claims#case-" + id,
+    "Your Heydraw decision code",
+    "आपका Heydraw निर्णय कोड",
   ).catch(() => false);
   check(ok, 503, "Delivery failed. Please request another code later.");
   return { ok: true };

@@ -39,6 +39,8 @@ export type AdminData = {
     lastRun: number | null;
     previewRun: number | null;
     previewEnabled: boolean;
+    mailSetup: Record<string, boolean>;
+    mailTest: { attempted: number; status: string } | null;
     delivery: Record<string, number>;
     issues: { campaign: string | null; status: string; updated: number }[];
   };
@@ -572,7 +574,7 @@ export function Detail({
                   )}
                 </p>
               ) : award?.mode === "prize" && !verified ? (
-                <Link href="/claims" className="btn">
+                <Link href={"/claims?draw=" + d.id + "#email"} className="btn">
                   {tr("Verify email to enter")}
                 </Link>
               ) : (

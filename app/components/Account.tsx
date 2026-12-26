@@ -373,7 +373,9 @@ export function Support({ state, act }: { state: State; act: Act }) {
           ))}
         </>
       ) : (
-        <Link href="/login">{tr("Sign in to send a private question")}</Link>
+        <Link href="/login?next=contact">
+          {tr("Sign in to send a private question")}
+        </Link>
       )}
     </section>
   );

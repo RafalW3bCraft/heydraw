@@ -1,6 +1,6 @@
 # Prize operations
 
-The hosted preview supports practice and rehearsal. A rehearsal is free, has no inventory and sends no prize emails. Real campaigns are disabled by default. The supported pilot is one free entry per eligible account, one physical item, one winning receipt, sponsor-managed delivery and no alternate selection. No paid entries, checkout, cash, automatic shipping or redraws are implemented.
+The hosted preview supports practice and rehearsal. A rehearsal is free, has no inventory and sends optional alerts only to verified subscribers. Real campaigns are disabled by default. The supported pilot is one free entry per eligible account, one physical item, one winning receipt, sponsor-managed delivery and no alternate selection. No paid entries, checkout, cash, automatic shipping or redraws are implemented.
 
 ## Rehearse the workflow
 
@@ -36,16 +36,20 @@ Configure secrets in the hosting provider. Never put keys or codes in a public r
 
 Run authenticated POST /api/maintenance from a private scheduler every five minutes. Supply an Authorization header with the Bearer scheme and MAINTENANCE_KEY. The endpoint closes due draws, sends reminders, expires pending cases and drains up to five messages. It records a heartbeat after processing. Alert on failed calls or a growing queue. After 15 minutes without a heartbeat new prize drafts, publication and entries stop. Ordinary data requests also process deadlines. The commercial scheduler remains an external dependency. See the separate free preview schedule below.
 
-After clearance, create one prize draft. Enter sponsor, prize, value such as USD 150, eligibility, delivery terms, a 48–720 hour claim window and approved rules URL. Check the public-facing draft fields, archive terms and commitment before publishing, and monitor the first entry. If issues occur, disable new prize entry, pause affected draws and keep maintenance and email running. Do not deploy a pre-claims build against active award campaigns.
+After clearance, create one prize draft. Enter sponsor, prize, a photo and the official retail value in INR, USD, GBP or EUR, eligibility, delivery terms, a 48–720 hour claim window and approved rules URL. Check the public-facing draft fields, archive terms and commitment before publishing, and monitor the first entry. If issues occur, disable new prize entry, pause affected draws and keep maintenance and email running. Do not deploy a pre-claims build against active award campaigns.
 
 ## Decisions and incidents
 
 - Selection and invitation commit together. Only the member attached to the winning ticket can act. Review time does not consume a submitted claim's response window. Each correction grants a new full window. One reminder is generated during the final 24 hours. Expiry, decline and rejection leave the result intact. Handle appeals through support and the published process.
 - Every claim action requires a current password and exact case version. For prize submissions, declines and operator decisions, request the six-digit decision code in the form. Only the latest code for the current action is valid for ten minutes. Initial email ownership is also verified before entry. Delivery updates and case notes are private to the member and operator.
-- Real claim alerts use a persistent queue with a stable provider idempotency key, five automatic attempts, and increasing delays. Check the operator queue and provider logs before retrying failed mail. Codes are immediate and expire. They are never included in the queue. Review stale alerts before manual retries. Inbox activity is authoritative.
+- Real entry receipts and claim alerts use a persistent queue with a stable provider idempotency key, five automatic attempts, and increasing delays. Check the operator queue and provider logs before retrying failed mail. Codes are immediate and expire. They are never included in the queue. Review stale alerts before manual retries. Inbox activity is authoritative.
 - Escalate missing packages to the sponsor. Verify delivery and complaint evidence independently. Keep sponsor and carrier records outside the application. Do not mark an unresolved case delivered. Reconcile the selection, dispatch, disputes and actual receipt before a sponsor renewal.
 
 ## Delivery monitoring
+
+Open **Administration → Resend delivery check**. Enter the sending key and signing secret only in the hosting dashboard. The site displays configuration status without revealing either secret. The site owner can choose **Test Resend delivery** up to three times per hour. One message goes to the provider's delivery simulator per attempt. It consumes one send. An accepted request stays pending until the signed event arrives. The latest test is separate from participant totals. Simulated delivery does not verify inbox placement. Use a controlled, approved mailbox for the final drill.
+
+Each accepted real entry queues one confirmation linking to its draw. Repeating an entry request returns the existing receipt without another email. A submitted claim or delivery dispute queues one alert to the configured operator mailbox regardless of team size. Every administrator can review their in-app notice. Claim changes retire obsolete unsent invitations and reminders. Messages already in flight may still arrive. Review the current status in Heydraw. Tracking references, private notes, personal contact details and actual receipt identifiers are excluded from notification text.
 
 Open Administration and expand Launch checklist. A check for a configured value confirms its presence and format only. Confirm that the organization controls each address and that the sender and delivery events work in a separate approved test before publishing.
 
